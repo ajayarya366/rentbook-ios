@@ -75,14 +75,14 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings)
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  // Cream-tinted outer card background
+  // Pure white outer card background
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, W, H);
 
-  // Emerald Header Banner
+  // iOS Blue Header Banner
   const grad = ctx.createLinearGradient(0, 0, W, 200);
-  grad.addColorStop(0, '#074736');
-  grad.addColorStop(1, '#0B5E48');
+  grad.addColorStop(0, '#0051D5');
+  grad.addColorStop(1, '#007AFF');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, 205);
 
@@ -113,18 +113,18 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings)
 
   // Tenant & Room Card
   let y = 240;
-  ctx.fillStyle = '#FAF8F3';
+  ctx.fillStyle = '#F2F5FA';
   drawRoundedRect(ctx, 56, y, W - 112, 172, 20);
   ctx.fill();
-  ctx.strokeStyle = '#E8E3DA';
+  ctx.strokeStyle = '#E2E8F0';
   ctx.lineWidth = 2;
   ctx.stroke();
 
   const drawPair = (label, val, x, yy) => {
-    ctx.fillStyle = '#6C7871';
+    ctx.fillStyle = '#68707D';
     ctx.font = 'bold 17px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.fillText(label.toUpperCase(), x, yy);
-    ctx.fillStyle = '#17211C';
+    ctx.fillStyle = '#1C1C1E';
     ctx.font = 'bold 24px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.fillText(String(val).slice(0, 32), x, yy + 32);
   };
@@ -136,7 +136,7 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings)
 
   // Itemized Bill Breakdown
   y = 468;
-  ctx.fillStyle = '#6C7871';
+  ctx.fillStyle = '#68707D';
   ctx.font = 'bold 20px -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.fillText('BILL BREAKDOWN', 56, y);
   ctx.textAlign = 'right';
@@ -144,7 +144,7 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings)
   ctx.textAlign = 'left';
 
   y += 20;
-  ctx.strokeStyle = '#E8E3DA';
+  ctx.strokeStyle = '#E2E8F0';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(56, y);
@@ -153,7 +153,7 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings)
 
   const drawRow = (left, right, sub = '', bold = false) => {
     y += 52;
-    ctx.fillStyle = '#17211C';
+    ctx.fillStyle = '#1C1C1E';
     ctx.font = `${bold ? 'bold' : '500'} 24px -apple-system, BlinkMacSystemFont, sans-serif`;
     ctx.fillText(left, 56, y);
     ctx.textAlign = 'right';
@@ -162,7 +162,7 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings)
     ctx.textAlign = 'left';
     if (sub) {
       y += 28;
-      ctx.fillStyle = '#6C7871';
+      ctx.fillStyle = '#68707D';
       ctx.font = '500 18px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.fillText(sub, 56, y);
     }
@@ -177,7 +177,7 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings)
     );
     drawRow('Maintenance Charges', formatINR(bill.maintenanceCharge));
     y += 24;
-    ctx.strokeStyle = '#E8E3DA';
+    ctx.strokeStyle = '#E2E8F0';
     ctx.beginPath();
     ctx.moveTo(56, y);
     ctx.lineTo(W - 56, y);
@@ -208,11 +208,11 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings)
   // Remaining Due Box
   const remDue = bill ? bill.balanceDue : (payment.balanceAfterPayment ?? 0);
   y += 140;
-  ctx.fillStyle = remDue > 0 ? '#FDECEB' : '#FAF8F3';
+  ctx.fillStyle = remDue > 0 ? '#FEECEB' : '#F2F5FA';
   drawRoundedRect(ctx, 56, y, W - 112, 84, 18);
   ctx.fill();
 
-  ctx.fillStyle = remDue > 0 ? '#C93A3A' : '#137947';
+  ctx.fillStyle = remDue > 0 ? '#D92D20' : '#137947';
   ctx.font = 'bold 23px -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.fillText('REMAINING OUTSTANDING DUE', 86, y + 51);
   ctx.textAlign = 'right';
@@ -222,13 +222,13 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings)
 
   if (payment.notes) {
     y += 116;
-    ctx.fillStyle = '#6C7871';
+    ctx.fillStyle = '#68707D';
     ctx.font = '500 19px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.fillText(`Note: ${String(payment.notes).slice(0, 68)}`, 56, y);
   }
 
   // Footer
-  ctx.fillStyle = '#6C7871';
+  ctx.fillStyle = '#68707D';
   ctx.font = '500 18px -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.textAlign = 'center';
   const footerLine = [

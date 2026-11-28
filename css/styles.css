@@ -1,32 +1,32 @@
 /* ==========================================================================
-   RentBook — Calm Warm-Ivory & Emerald iOS Design System
-   Combines Lovable's airy register simplicity with native iOS Safari ergonomics
+   RentBook — Crisp iOS Blue & Grouped Light Design System
+   Combines Lovable's calm register simplicity with Gemini RentDesk's iOS Blue
    ========================================================================== */
 
 :root {
-  --bg: #FAF8F3;
+  --bg: #F2F2F7;
   --surface: #FFFFFF;
-  --stone: #F2EFE9;
-  --stone-deep: #E8E3DA;
-  --mint: #E5F2ED;
-  --emerald: #0B5E48;
-  --emerald-dark: #074736;
-  --emerald-light: #127B5F;
-  --ink: #17211C;
-  --ink-soft: #3D4942;
-  --muted: #6C7871;
-  --border: rgba(23, 33, 28, 0.08);
-  --border-strong: rgba(23, 33, 28, 0.14);
+  --stone: #EEF2F7;
+  --stone-deep: #E2E8F0;
+  --mint: #E8F1FF;
+  --emerald: #007AFF;
+  --emerald-dark: #0051D5;
+  --emerald-light: #3B99FC;
+  --ink: #1C1C1E;
+  --ink-soft: #3A3A3C;
+  --muted: #68707D;
+  --border: rgba(28, 28, 30, 0.08);
+  --border-strong: rgba(28, 28, 30, 0.14);
 
-  --green-bg: #E6F5EC;
+  --green-bg: #E6F6EC;
   --green-ink: #137947;
-  --red-bg: #FDECEB;
-  --red-ink: #C93A3A;
+  --red-bg: #FEECEB;
+  --red-ink: #D92D20;
   --amber-bg: #FEF4E2;
-  --amber-ink: #A85E08;
+  --amber-ink: #B45309;
 
-  --shadow-card: 0 1px 2px rgba(23, 33, 28, 0.04), 0 6px 18px rgba(23, 33, 28, 0.03);
-  --shadow-sheet: 0 -8px 36px rgba(15, 25, 20, 0.18);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.02);
+  --shadow-sheet: 0 -8px 36px rgba(15, 23, 42, 0.18);
 
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -98,9 +98,10 @@ a {
 .brand-mark {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
-  background: var(--emerald);
-  color: #FAF8F3;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #007AFF 0%, #5856D6 100%);
+  color: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 122, 255, 0.24);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -209,9 +210,9 @@ a {
 }
 
 .sync-dot.is-synced { background: #169B56; }
-.sync-dot.is-syncing { background: #0B5E48; animation: pulse 1s infinite; }
+.sync-dot.is-syncing { background: #007AFF; animation: pulse 1s infinite; }
 .sync-dot.is-error { background: var(--red-ink); }
-.sync-dot.is-local { background: #9AA59F; }
+.sync-dot.is-local { background: #8E8E93; }
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }
@@ -663,7 +664,7 @@ a {
 .input:focus, .select:focus {
   outline: none;
   border-color: var(--emerald);
-  box-shadow: 0 0 0 3px rgba(11, 94, 72, 0.12);
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.14);
 }
 
 .input:disabled, .select:disabled {
@@ -700,6 +701,19 @@ select.select {
 .search-wrap .input {
   padding-left: 38px;
   background: var(--surface);
+}
+
+.tenant-toolbar {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+@media (min-width: 640px) {
+  .tenant-toolbar.has-buildings {
+    grid-template-columns: 230px 1fr;
+  }
 }
 
 /* ==================== SPECIFIC COMPONENTS ==================== */
@@ -787,14 +801,14 @@ select.select {
   object-fit: cover;
 }
 
-/* Emerald Hero Card on Bill Detail (from Lovable) */
+/* Blue Hero Card on Bill Detail */
 .bill-hero {
   background: linear-gradient(135deg, var(--emerald-dark) 0%, var(--emerald) 100%);
   color: #FFFFFF;
   border-radius: 20px;
   padding: 18px;
   margin-bottom: 14px;
-  box-shadow: 0 8px 24px rgba(7, 71, 54, 0.22);
+  box-shadow: 0 8px 24px rgba(0, 122, 255, 0.22);
 }
 
 .bill-hero-grid {
@@ -840,7 +854,7 @@ select.select {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(15, 24, 19, 0.48);
+  background: rgba(15, 23, 42, 0.48);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
   display: flex;
@@ -902,7 +916,7 @@ select.select {
   position: fixed;
   inset: 0;
   z-index: 120;
-  background: rgba(15, 24, 19, 0.5);
+  background: rgba(15, 23, 42, 0.5);
   backdrop-filter: blur(3px);
   display: flex;
   align-items: center;

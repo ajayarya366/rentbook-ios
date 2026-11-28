@@ -30,7 +30,7 @@ const MAX_CELL_CHARS = 44000;
 export const SHEET_SCHEMAS = {
   Buildings: ['id', 'name', 'address', 'defaultElecRate', 'defaultMaintenance', 'createdBy', 'createdAt', 'updatedAt', 'deletedAt'],
   Rooms: ['id', 'buildingId', 'roomNumber', 'rent', 'type', 'capacity', 'status', 'lastMeterReading', 'createdAt', 'updatedAt', 'deletedAt'],
-  Tenants: ['id', 'fullName', 'contactNumber', 'aadhaarNumber', 'photo1', 'photo2', 'aadhaarImg1', 'aadhaarImg2', 'createdBy', 'createdAt', 'updatedAt', 'deletedAt'],
+  Tenants: ['id', 'buildingId', 'fullName', 'contactNumber', 'aadhaarNumber', 'photo1', 'photo2', 'aadhaarImg1', 'aadhaarImg2', 'createdBy', 'createdAt', 'updatedAt', 'deletedAt'],
   Bookings: ['id', 'buildingId', 'roomId', 'tenantId', 'startDate', 'advanceDeposit', 'refName', 'refContact', 'notes', 'status', 'moveOutDate', 'vacateNotes', 'createdBy', 'vacatedBy', 'createdAt', 'updatedAt', 'deletedAt'],
   MeterReadings: ['id', 'buildingId', 'roomId', 'monthKey', 'prevReading', 'currReading', 'unitsUsed', 'savedBy', 'createdAt', 'updatedAt', 'deletedAt'],
   Bills: ['id', 'buildingId', 'roomId', 'bookingId', 'tenantId', 'month', 'year', 'rentAmount', 'prevMeter', 'currMeter', 'unitsConsumed', 'ratePerUnit', 'elecCharge', 'maintenanceCharge', 'totalPayable', 'amountPaid', 'balanceDue', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'deletedAt'],
@@ -471,7 +471,7 @@ function headerFormatRequest(sheetId) {
       range: { sheetId, startRowIndex: 0, endRowIndex: 1 },
       cell: {
         userEnteredFormat: {
-          backgroundColor: { red: 0.043, green: 0.369, blue: 0.282 },
+          backgroundColor: { red: 0.0, green: 0.40, blue: 0.84 },
           textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }
         }
       },
@@ -540,7 +540,7 @@ function datasetToSheetMatrices(dataset) {
       const [p1, p2] = splitCell(t.photoDataUrl);
       const [a1, a2] = splitCell(t.aadhaarImgDataUrl);
       return [
-        t.id, t.fullName || '', t.contactNumber || '', t.aadhaarNumber || '',
+        t.id, t.buildingId || '', t.fullName || '', t.contactNumber || '', t.aadhaarNumber || '',
         p1, p2, a1, a2,
         t.createdBy || '', numOrZero(t.createdAt), numOrZero(t.updatedAt), t.deletedAt || ''
       ];
@@ -624,6 +624,7 @@ function sheetMatricesToDataset(valueRanges) {
 
   ds.tenants = parseObjects('Tenants').map((t) => ({
     id: t.id,
+    buildingId: t.buildingId || '',
     fullName: t.fullName,
     contactNumber: t.contactNumber,
     aadhaarNumber: t.aadhaarNumber,

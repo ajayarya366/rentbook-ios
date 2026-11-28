@@ -16,7 +16,7 @@ export const ROOM_TYPES = ['Single', 'Double', 'Triple', '1 BHK', '2 BHK', 'Shop
 export const PAYMENT_MODES = ['UPI', 'Cash', 'Bank Transfer', 'Cheque'];
 
 export const DEFAULT_USERS = [
-  { id: 'u1', name: 'Owner (User 1)', role: 'Admin', color: '#0B5E48' },
+  { id: 'u1', name: 'Owner (User 1)', role: 'Admin', color: '#007AFF' },
   { id: 'u2', name: 'Partner (User 2)', role: 'Co-Owner', color: '#1D6FA5' },
   { id: 'u3', name: 'Manager (User 3)', role: 'Caretaker', color: '#B4690E' }
 ];
@@ -238,8 +238,8 @@ export function createSampleDataset() {
       { id: r4, buildingId: b2, roomNumber: 'G1', rent: 9000, type: 'Shop', capacity: 1, status: 'Available', lastMeterReading: 0, createdAt: now, updatedAt: now, deletedAt: '' }
     ],
     tenants: [
-      { id: t1, fullName: 'Rahul Sharma', contactNumber: '9876543210', aadhaarNumber: '4521 8890 1234', photoDataUrl: '', aadhaarImgDataUrl: '', createdBy: 'Owner (User 1)', createdAt: now, updatedAt: now, deletedAt: '' },
-      { id: t2, fullName: 'Vikram Patel', contactNumber: '9825011223', aadhaarNumber: '7890 1122 3344', photoDataUrl: '', aadhaarImgDataUrl: '', createdBy: 'Owner (User 1)', createdAt: now, updatedAt: now, deletedAt: '' }
+      { id: t1, buildingId: b1, fullName: 'Rahul Sharma', contactNumber: '9876543210', aadhaarNumber: '4521 8890 1234', photoDataUrl: '', aadhaarImgDataUrl: '', createdBy: 'Owner (User 1)', createdAt: now, updatedAt: now, deletedAt: '' },
+      { id: t2, buildingId: '', fullName: 'Vikram Patel', contactNumber: '9825011223', aadhaarNumber: '7890 1122 3344', photoDataUrl: '', aadhaarImgDataUrl: '', createdBy: 'Owner (User 1)', createdAt: now, updatedAt: now, deletedAt: '' }
     ],
     bookings: [
       { id: bk1, buildingId: b1, roomId: r1, tenantId: t1, startDate: todayStr, advanceDeposit: 5500, refName: 'Suresh Sharma', refContact: '9876500001', notes: '1st floor front room', status: 'Active', moveOutDate: '', vacateNotes: '', createdBy: 'Owner (User 1)', vacatedBy: '', createdAt: now, updatedAt: now, deletedAt: '' }

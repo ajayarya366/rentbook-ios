@@ -74,6 +74,7 @@ const state = {
   roomSearch: '',
   roomStatusFilter: 'ALL',
   tenantSearch: '',
+  tenantBuildingFilter: 'ALL',
   bookingSubTab: 'Current', // Current | Past
   bookingBuildingFilter: 'ALL',
   billBuildingFilter: 'ALL',
@@ -258,7 +259,14 @@ function deleteBuilding(buildingId) {
         state.selectedBuildingId = null;
         state.route = 'buildings';
       }
+      for (const t of getTenants()) {
+        if (t.buildingId === buildingId) {
+          t.buildingId = '';
+          t.updatedAt = now;
+        }
+      }
       if (state.homeBuildingFilter === buildingId) state.homeBuildingFilter = 'ALL';
+      if (state.tenantBuildingFilter === buildingId) state.tenantBuildingFilter = 'ALL';
       showToast('Building deleted');
       await commitDataset();
     }
@@ -326,6 +334,7 @@ function deleteRoom(roomId) {
 async function saveTenant(data, editId = null) {
   const now = Date.now();
   const payload = {
+    buildingId: (data.buildingId || '').trim(),
     fullName: data.fullName.trim(),
     contactNumber: (data.contactNumber || '').trim(),
     aadhaarNumber: (data.aadhaarNumber || '').trim(),
@@ -423,6 +432,12 @@ async function saveBooking(data, editId = null) {
     updatedAt: now,
     deletedAt: ''
   });
+
+  const bookedTenant = state.dataset.tenants.find((t) => t.id === data.tenantId && !t.deletedAt);
+  if (bookedTenant && data.buildingId) {
+    bookedTenant.buildingId = data.buildingId;
+    bookedTenant.updatedAt = now;
+  }
 
   recalculateRoomStatus(state.dataset, data.roomId);
   showToast(`Room ${room.roomNumber} booked & marked Occupied`);
@@ -710,8 +725,8 @@ function renderHeader() {
       avatarEl.innerHTML = `<img src="${esc(gUser.picture)}" alt="">`;
     } else {
       avatarEl.textContent = getInitials(user.name);
-      avatarEl.style.background = `${user.color || '#0B5E48'}1F`;
-      avatarEl.style.color = user.color || '#0B5E48';
+      avatarEl.style.background = `${user.color || '#007AFF'}1F`;
+      avatarEl.style.color = user.color || '#007AFF';
     }
   }
   if (labelEl) {
@@ -1225,9 +1240,37 @@ function renderBuildingDetail(container) {
 // 3. TENANTS / CUSTOMERS
 // ==========================================================================
 
+function getTenantBuildingScope(tenant) {
+  const activeBks = getActiveBookingsForTenant(tenant.id);
+  const activeBldgIds = activeBks.map((bk) => bk.buildingId).filter(Boolean);
+  if (activeBldgIds.length > 0) {
+    return { activeBks, buildingIds: activeBldgIds };
+  }
+  return {
+    activeBks: [],
+    buildingIds: tenant.buildingId ? [tenant.buildingId] : []
+  };
+}
+
 function renderTenants(container) {
+  const buildings = getBuildings();
+  const allTenants = getTenants();
   const q = state.tenantSearch.trim().toLowerCase();
-  let tenants = getTenants();
+  const bFilter = state.tenantBuildingFilter || 'ALL';
+
+  const countForScope = (bId) => allTenants.filter((t) => {
+    const { activeBks, buildingIds } = getTenantBuildingScope(t);
+    if (bId === 'UNASSIGNED') return activeBks.length === 0 && !t.buildingId;
+    return buildingIds.includes(bId);
+  }).length;
+
+  let tenants = allTenants.filter((t) => {
+    if (bFilter === 'ALL') return true;
+    const { activeBks, buildingIds } = getTenantBuildingScope(t);
+    if (bFilter === 'UNASSIGNED') return activeBks.length === 0 && !t.buildingId;
+    return buildingIds.includes(bFilter);
+  });
+
   if (q) {
     tenants = tenants.filter((t) =>
       (t.fullName || '').toLowerCase().includes(q) ||
@@ -1236,34 +1279,54 @@ function renderTenants(container) {
     );
   }
 
+  const unassignedCount = countForScope('UNASSIGNED');
+  const subLabel = bFilter === 'ALL'
+    ? `Registered customers (${allTenants.length})`
+    : `Showing ${tenants.length} of ${allTenants.length} customer(s)`;
+
   container.innerHTML = `
     <div class="page-head">
       <div>
         <h1 class="page-title">Tenants</h1>
-        <p class="page-sub">Registered customers (${getTenants().length})</p>
+        <p class="page-sub">${esc(subLabel)}</p>
       </div>
       <button type="button" id="btn-add-tenant" class="btn btn-primary">${ICONS.plus}<span>Add</span></button>
     </div>
 
-    <div class="search-wrap">
-      ${ICONS.search}
-      <input type="search" id="tenant-search" value="${esc(state.tenantSearch)}" placeholder="Search name, phone or Aadhaar…" class="input">
+    <div class="tenant-toolbar ${buildings.length > 0 ? 'has-buildings' : ''}">
+      ${buildings.length > 0 ? `
+        <select id="tenant-bldg-filter" class="select" aria-label="Filter tenants by building" style="font-size:14.5px; font-weight:600; padding:10px 32px 10px 12px;">
+          <option value="ALL" ${bFilter === 'ALL' ? 'selected' : ''}>All Buildings (${allTenants.length})</option>
+          ${buildings.map((b) => `<option value="${esc(b.id)}" ${bFilter === b.id ? 'selected' : ''}>${esc(b.name)} (${countForScope(b.id)})</option>`).join('')}
+          <option value="UNASSIGNED" ${bFilter === 'UNASSIGNED' ? 'selected' : ''}>Not Assigned (${unassignedCount})</option>
+        </select>
+      ` : ''}
+      <div class="search-wrap" style="margin-bottom:0;">
+        ${ICONS.search}
+        <input type="search" id="tenant-search" value="${esc(state.tenantSearch)}" placeholder="Search name, phone or Aadhaar…" class="input">
+      </div>
     </div>
 
     ${tenants.length === 0 ? `
       <div class="card card-pad" style="text-align:center; padding:34px 18px;">
         <p style="font-weight:700; margin:0 0 6px;">No tenants found</p>
-        <p style="color:var(--muted); font-size:13.5px; margin:0 0 14px;">Save tenant name, phone, Aadhaar number, photo &amp; Aadhaar card image.</p>
+        <p style="color:var(--muted); font-size:13.5px; margin:0 0 14px;">Save tenant name, phone, building, Aadhaar number, photo &amp; Aadhaar card image.</p>
         <button type="button" id="empty-add-tenant" class="btn btn-primary">+ Add Tenant</button>
       </div>
     ` : `
       <div class="grid-2">
         ${tenants.map((t) => {
           const activeBks = getActiveBookingsForTenant(t.id);
-          const staySummary = activeBks.length > 0
-            ? activeBks.map((bk) => `${findBuilding(bk.buildingId)?.name || ''} · Room ${findRoom(bk.roomId)?.roomNumber || '—'}`).join(', ')
-            : 'Not currently staying';
+          const prefBldg = t.buildingId ? findBuilding(t.buildingId) : null;
           const due = getBills().filter((b) => b.tenantId === t.id).reduce((s, b) => s + (Number(b.balanceDue) || 0), 0);
+
+          let statusPill = `<span class="badge badge-neutral">Not Assigned</span>`;
+          if (activeBks.length > 0) {
+            const stayText = activeBks.map((bk) => `${findBuilding(bk.buildingId)?.name || ''} · Room ${findRoom(bk.roomId)?.roomNumber || '—'}`).join(', ');
+            statusPill = `<span class="badge badge-available" style="max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(stayText)}</span>`;
+          } else if (prefBldg) {
+            statusPill = `<span class="badge" style="background:var(--mint); color:var(--emerald-dark);">${esc(prefBldg.name)} · No room yet</span>`;
+          }
 
           return `
             <div class="card card-pad" style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
@@ -1273,8 +1336,11 @@ function renderTenants(container) {
                 </div>
                 <div style="min-width:0;">
                   <div style="font-family:var(--font-display); font-weight:700; font-size:15.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(t.fullName)}</div>
-                  <div style="font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(staySummary)}</div>
-                  ${due > 0 ? `<div class="tabular" style="font-size:12px; font-weight:700; color:var(--red-ink); margin-top:2px;">Due ${formatINR(due)}</div>` : ''}
+                  <div style="font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(t.contactNumber || 'No phone')}</div>
+                  <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:5px;">
+                    ${statusPill}
+                    ${due > 0 ? `<span class="badge badge-unpaid tabular">Due ${formatINR(due)}</span>` : ''}
+                  </div>
                 </div>
               </button>
               <button type="button" data-edit-tenant="${esc(t.id)}" class="btn-icon" aria-label="Edit tenant" title="Edit tenant">${ICONS.edit}</button>
@@ -1287,6 +1353,10 @@ function renderTenants(container) {
 
   document.getElementById('btn-add-tenant')?.addEventListener('click', () => openTenantModal());
   document.getElementById('empty-add-tenant')?.addEventListener('click', () => openTenantModal());
+  document.getElementById('tenant-bldg-filter')?.addEventListener('change', (e) => {
+    state.tenantBuildingFilter = e.target.value;
+    renderMain();
+  });
 
   const sInput = document.getElementById('tenant-search');
   if (sInput) {
@@ -1852,6 +1922,11 @@ function openRoomModal(editRoom = null, preBuildingId = null) {
 function openTenantModal(editTenant = null) {
   let photoUrl = editTenant?.photoDataUrl || '';
   let aadhaarUrl = editTenant?.aadhaarImgDataUrl || '';
+  const buildings = getBuildings();
+  const activeBks = editTenant ? getActiveBookingsForTenant(editTenant.id) : [];
+  const defaultBldgId = editTenant?.buildingId
+    || activeBks[0]?.buildingId
+    || (state.tenantBuildingFilter !== 'ALL' && state.tenantBuildingFilter !== 'UNASSIGNED' ? state.tenantBuildingFilter : '');
 
   openModal(editTenant ? 'Edit tenant' : 'Add tenant', `
     <form id="tenant-form">
@@ -1878,6 +1953,16 @@ function openTenantModal(editTenant = null) {
           <button type="button" id="t-aadhaar-clear" class="${aadhaarUrl ? '' : 'hidden'}" style="display:block; margin:6px auto 0; background:none; border:none; color:var(--red-ink); font-size:11.5px; font-weight:600; cursor:pointer;">Remove</button>
         </div>
       </div>
+
+      ${buildings.length > 0 ? `
+        <div class="field">
+          <label>Building (optional)</label>
+          <select id="tf-bldg-sel" name="buildingId" class="select">
+            <option value="">Not assigned to a building yet</option>
+            ${buildings.map((b) => `<option value="${esc(b.id)}" ${defaultBldgId === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
+          </select>
+        </div>
+      ` : ''}
 
       <div class="field">
         <label>Full name *</label>
@@ -1938,6 +2023,7 @@ function openTenantModal(editTenant = null) {
     e.preventDefault();
     const fd = new FormData(e.target);
     await saveTenant({
+      buildingId: fd.get('buildingId') || '',
       fullName: fd.get('fullName'),
       contactNumber: fd.get('contactNumber'),
       aadhaarNumber: fd.get('aadhaarNumber'),
@@ -1954,6 +2040,7 @@ function openTenantDetailModal(tenantId) {
   const pastBks = getBookings().filter((b) => b.tenantId === tenantId && b.status === 'Vacated');
   const payments = getPayments().filter((p) => p.tenantId === tenantId).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const totalDue = getBills().filter((b) => b.tenantId === tenantId).reduce((s, b) => s + (Number(b.balanceDue) || 0), 0);
+  const prefBldg = t.buildingId ? findBuilding(t.buildingId) : null;
   const waDigits = (t.contactNumber || '').replace(/\D/g, '');
   const waPhone = waDigits.length === 10 ? `91${waDigits}` : waDigits;
 
@@ -1990,7 +2077,7 @@ function openTenantDetailModal(tenantId) {
         <span style="font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase;">Active Stay</span>
         <span class="tabular" style="font-size:12.5px; font-weight:700; color:${totalDue > 0 ? 'var(--red-ink)' : 'var(--green-ink)'};">${totalDue > 0 ? `Due ${formatINR(totalDue)}` : 'No dues'}</span>
       </div>
-      ${activeBks.length === 0 ? `<p style="margin:0; font-size:13px; color:var(--muted);">Not currently assigned to a room.</p>` : activeBks.map((bk) => `
+      ${activeBks.length === 0 ? `<p style="margin:0; font-size:13px; color:var(--muted);">${prefBldg ? `Building: <strong>${esc(prefBldg.name)}</strong> · Not assigned to a room yet.` : 'Not currently assigned to a room.'}</p>` : activeBks.map((bk) => `
         <div style="padding-top:6px;">
           <div style="font-weight:700; font-size:14.5px;">${esc(findBuilding(bk.buildingId)?.name || '')} · Room ${esc(findRoom(bk.roomId)?.roomNumber || '—')}</div>
           <div style="font-size:12.5px; color:var(--muted);">Since ${formatDate(bk.startDate)} · Advance ${formatINR(bk.advanceDeposit)}</div>
@@ -2035,13 +2122,13 @@ function openTenantDetailModal(tenantId) {
 
   document.getElementById('td-edit')?.addEventListener('click', () => openTenantModal(t));
   document.getElementById('td-del')?.addEventListener('click', () => deleteTenant(t.id));
-  document.getElementById('td-book')?.addEventListener('click', () => openBookingModal(null, { preTenantId: t.id }));
+  document.getElementById('td-book')?.addEventListener('click', () => openBookingModal(null, { preTenantId: t.id, preBuildingId: activeBks[0]?.buildingId || t.buildingId || null }));
   document.querySelectorAll('[data-td-bill]').forEach((b) => b.addEventListener('click', () => openBillModal(null, { preRoomId: b.dataset.tdBill })));
   document.querySelectorAll('[data-td-end]').forEach((b) => b.addEventListener('click', () => openVacateModal(b.dataset.tdEnd)));
   document.querySelectorAll('[data-td-rcpt]').forEach((b) => b.addEventListener('click', () => openReceiptModal(b.dataset.tdRcpt)));
 }
 
-function openBookingModal(editBooking = null, { preRoomId = null, preTenantId = null } = {}) {
+function openBookingModal(editBooking = null, { preRoomId = null, preTenantId = null, preBuildingId = null } = {}) {
   const buildings = getBuildings();
   const tenants = getTenants();
 
@@ -2059,7 +2146,7 @@ function openBookingModal(editBooking = null, { preRoomId = null, preTenantId = 
   }
 
   const preRoom = preRoomId ? findRoom(preRoomId) : null;
-  const defaultBldgId = editBooking?.buildingId || preRoom?.buildingId || state.selectedBuildingId || buildings[0]?.id;
+  const defaultBldgId = editBooking?.buildingId || preRoom?.buildingId || preBuildingId || state.selectedBuildingId || buildings[0]?.id;
 
   openModal(editBooking ? 'Edit booking' : 'Book a room', `
     <form id="booking-form">
