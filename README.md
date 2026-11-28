@@ -28,14 +28,14 @@ A calm, fast, **iOS-first** property & rent management app combining clean regis
 - Repository: `https://github.com/ajayarya366/rentbook-ios`
 - Live iPhone App URL: **`https://ajayarya366.github.io/rentbook-ios/`**
 
-### Step B — Enable Free Personal Gmail Backup (₹0, No Google Workspace Needed)
-> RentBook uses **only your normal personal `@gmail.com`** Drive & Sheets — **never** buy Google Workspace or any paid server/hosting.
+### Step B — Enable Free Personal Gmail Backup (₹0 · Personal `@gmail.com`)
+> RentBook uses **only your normal personal `@gmail.com`** Drive & Sheets — completely free with no paid servers or subscriptions.
 
 1. Open [Google Auth / Developer Console](https://console.cloud.google.com/) signed in with your normal **personal `@gmail.com`** → **Create Project**.
 2. Go to **APIs & Services → Library** and enable:
    - **Google Sheets API**
    - **Google Drive API**
-3. Under **OAuth consent screen / Audience**, select **External** (NEVER "Internal" — Internal is only for paid Google Workspace) → add your **personal `@gmail.com`** (and up to 2 partners' `@gmail.com`s) under **Test users**.
+3. Under **OAuth consent screen / Audience**, select **External (Personal Gmail)** → add your **personal `@gmail.com`** (and up to 2 partners' `@gmail.com`s) under **Test users**.
 4. Under **Clients / Credentials → Create Credentials → OAuth client ID → Web application**:
    - **Authorized JavaScript origins**: `https://ajayarya366.github.io`
    - **Authorized redirect URIs**: `https://ajayarya366.github.io/rentbook-ios/`

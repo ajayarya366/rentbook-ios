@@ -811,7 +811,7 @@ function renderHome(container) {
         <h3 style="margin:0 0 12px; font-family:var(--font-display); font-size:15px;">100% Free Storage in Your Personal Gmail</h3>
         <div style="display:grid; gap:10px; font-size:13.5px; color:var(--ink-soft);">
           <div><strong>1. Saved offline on iPhone:</strong> Permanent database works instantly even without signal.</div>
-          <div><strong>2. Backed up in your Gmail Drive &amp; Sheet:</strong> No paid hosting &amp; no Google Workspace needed. Uses your normal free <code>@gmail.com</code> (creates <em>RentBook Data / RentBook Database</em> in your Drive — never touches your email inbox).</div>
+          <div><strong>2. Backed up in your Gmail Drive &amp; Sheet:</strong> 100% free with your normal <code>@gmail.com</code> — zero paid hosting or subscriptions (creates <em>RentBook Data / RentBook Database</em> in your Drive — never touches inbox emails).</div>
           <div><strong>3. Lost Phone Auto-Restore:</strong> Reinstall on a new phone, link the same <code>@gmail.com</code>, and everything loads right back.</div>
         </div>
       </div>
@@ -2697,8 +2697,8 @@ function openAccountSyncModal(tab = state.accountModalTab || 'cloud') {
         <button type="button" id="gs-signout" class="btn btn-danger-soft btn-block" style="font-size:13.5px; padding:10px;">Unlink Personal Gmail</button>
       ` : `
         <div style="background:var(--mint); border-radius:14px; padding:12px 14px; margin-bottom:14px; font-size:12.5px; color:var(--ink-soft); line-height:1.5;">
-          <strong style="color:var(--emerald-dark); display:block; margin-bottom:3px;">100% Free with Personal Gmail (No Google Workspace)</strong>
-          Sign in with your regular <code>@gmail.com</code>. All data &amp; photos are backed up automatically inside your Drive folder (<em>RentBook Data / RentBook Database</em>) — never inside emails. If your phone is lost, link the same Gmail on a new phone to restore everything.
+          <strong style="color:var(--emerald-dark); display:block; margin-bottom:3px;">100% Free with Your Personal @gmail.com</strong>
+          Sign in with your regular Gmail. All records &amp; photos are backed up automatically inside your Google Drive (<em>RentBook Data / RentBook Database</em>) — never inside emails. If your phone is lost, link the same Gmail on a new phone to restore everything.
         </div>
 
         <div style="display:grid; gap:8px; margin-bottom:14px;">
@@ -2713,7 +2713,7 @@ function openAccountSyncModal(tab = state.accountModalTab || 'cloud') {
 
           <div style="margin-top:12px;">
             <div class="field" style="margin-bottom:10px;">
-              <label>Free Google OAuth App Key (Client ID — Public ID, NOT a password)</label>
+              <label>Free Google OAuth App Key (Public Client ID, NOT a password)</label>
               <input type="text" id="gs-client-id" value="${esc(clientId)}" placeholder="xxxx-yyyy.apps.googleusercontent.com" class="input" style="font-size:14px;">
             </div>
 
@@ -2726,9 +2726,9 @@ function openAccountSyncModal(tab = state.accountModalTab || 'cloud') {
             </div>
 
             <ol style="padding-left:18px; margin:8px 0 6px; line-height:1.55;">
-              <li>Sign in to <strong>console.cloud.google.com</strong> with your normal free <strong>@gmail.com</strong> (ignore any Google Workspace ads — no payment or card needed).</li>
+              <li>Sign in to <strong>console.cloud.google.com</strong> with your normal free <strong>@gmail.com</strong> (₹0 — no credit card or paid plan required).</li>
               <li>Create a project → enable <strong>Google Sheets API</strong> &amp; <strong>Google Drive API</strong>.</li>
-              <li>In <strong>OAuth consent screen / Audience</strong>, choose <strong>External</strong> (never "Internal" — that requires paid Workspace) and add up to <strong>3 @gmail.com emails</strong> under Test Users.</li>
+              <li>Under <strong>OAuth consent screen / Audience</strong>, choose <strong>External (Personal Gmail)</strong> and add up to <strong>3 @gmail.com emails</strong> under Test Users.</li>
               <li>Under <strong>Clients / Credentials → Create OAuth Client ID → Web application</strong>, paste:<br>
                 Origin:<br>
                 <code style="display:inline-block; background:#fff; padding:3px 7px; border-radius:6px; margin-top:3px; word-break:break-all;">${esc(originUrl)}</code>

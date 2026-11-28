@@ -249,7 +249,7 @@ async function fetchAndSaveUserProfile(accessToken) {
 export async function signInWithGoogle({ forceConsent = false, preferRedirect = false } = {}) {
   const clientId = getClientId();
   if (!clientId) {
-    const err = new Error('Please add the 1-time free Personal Gmail App Key below first (no Google Workspace or paid server needed).');
+    const err = new Error('Please add the 1-time free Personal Gmail App Key below first (₹0, free @gmail.com only).');
     err.code = 'MISSING_CLIENT_ID';
     throw err;
   }
