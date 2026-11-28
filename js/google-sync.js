@@ -22,6 +22,7 @@ const LS_FOLDER_ID = 'rb_google_folder_id';
 const LS_TOKEN = 'rb_google_token_json';
 const LS_USER = 'rb_google_user_json';
 const LS_STATE = 'rb_oauth_state';
+const LS_JOINED_EXPLICIT = 'rb_joined_explicit';
 const CACHE_BRIDGE_NAME = 'oauth-bridge-cache';
 const CACHE_BRIDGE_KEY = '/rentbook-auth-bridge';
 
@@ -106,6 +107,7 @@ export function consumeInviteQueryParams() {
     }
     if (join) {
       setSpreadsheetId(extractSpreadsheetId(join));
+      localStorage.setItem(LS_JOINED_EXPLICIT, '1');
       changed = true;
     }
     if (changed) {
@@ -217,14 +219,25 @@ export async function checkOAuthRedirectAndBridge() {
 
 async function fetchAndSaveUserProfile(accessToken) {
   try {
+    const prevEmail = getStoredGoogleUser()?.email || '';
     const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
       headers: { Authorization: `Bearer ${accessToken}` }
     });
     if (res.ok) {
       const profile = await res.json();
+      const nextEmail = profile.email || '';
+      if (
+        prevEmail &&
+        nextEmail &&
+        prevEmail.toLowerCase() !== nextEmail.toLowerCase() &&
+        !localStorage.getItem(LS_JOINED_EXPLICIT)
+      ) {
+        setSpreadsheetId('');
+        setFolderId('');
+      }
       localStorage.setItem(LS_USER, JSON.stringify({
-        email: profile.email || '',
-        name: profile.name || profile.email || 'Google User',
+        email: nextEmail,
+        name: profile.name || nextEmail || 'Gmail User',
         picture: profile.picture || ''
       }));
     }
@@ -236,7 +249,9 @@ async function fetchAndSaveUserProfile(accessToken) {
 export async function signInWithGoogle({ forceConsent = false, preferRedirect = false } = {}) {
   const clientId = getClientId();
   if (!clientId) {
-    throw new Error('Please paste your Google OAuth Client ID first.');
+    const err = new Error('Please add the 1-time free Personal Gmail App Key below first (no Google Workspace or paid server needed).');
+    err.code = 'MISSING_CLIENT_ID';
+    throw err;
   }
 
   // On iOS Home Screen standalone PWA, GIS popups often fail or get trapped;
@@ -573,7 +588,7 @@ function datasetToSheetMatrices(dataset) {
     ]),
     Settings: [
       SHEET_SCHEMAS.Settings,
-      ['workspace_settings', JSON.stringify(ds.settings || defaultSettings()), numOrZero(ds.settings?.updatedAt)]
+      ['rentbook_settings', JSON.stringify(ds.settings || defaultSettings()), numOrZero(ds.settings?.updatedAt)]
     ]
   };
 }
@@ -684,7 +699,7 @@ function sheetMatricesToDataset(valueRanges) {
   }));
 
   const settingsRows = parseObjects('Settings');
-  const ws = settingsRows.find((s) => s.key === 'workspace_settings');
+  const ws = settingsRows.find((s) => s.key === 'rentbook_settings' || s.key === 'workspace_settings');
   if (ws?.value) {
     try {
       ds.settings = { ...defaultSettings(), ...JSON.parse(ws.value) };
@@ -768,27 +783,35 @@ async function upsertDriveJsonBackup(dataset) {
   }
 }
 
+async function pullDriveJsonBackup() {
+  try {
+    const q = encodeURIComponent("name = 'rentbook-backup.json' and trashed = false");
+    const list = await gFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&orderBy=modifiedTime desc`);
+    if (list.files?.[0]?.id) {
+      const jsonText = await gFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(list.files[0].id)}?alt=media`);
+      return normalizeDataset(jsonText);
+    }
+  } catch (e) {
+    // ignore
+  }
+  return null;
+}
+
 export async function syncWithGoogle(localDataset, { mode = 'merge' } = {}) {
   const { spreadsheetId, createdNew, recoveredExisting } = await ensureConnectedSpreadsheet();
+  localStorage.removeItem(LS_JOINED_EXPLICIT);
 
   if (mode === 'restore') {
     const remote = await pullRemoteDataset(spreadsheetId);
     const hasData = remote.buildings.length || remote.tenants.length || remote.bills.length;
     if (!hasData) {
-      // Fallback check for rentbook-backup.json in Drive
-      try {
-        const q = encodeURIComponent("name = 'rentbook-backup.json' and trashed = false");
-        const list = await gFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`);
-        if (list.files?.[0]?.id) {
-          const jsonText = await gFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(list.files[0].id)}?alt=media`);
-          return {
-            spreadsheetId,
-            dataset: normalizeDataset(jsonText),
-            restoredFromBackup: true
-          };
-        }
-      } catch (e) {
-        // ignore
+      const jsonBackup = await pullDriveJsonBackup();
+      if (jsonBackup) {
+        return {
+          spreadsheetId,
+          dataset: jsonBackup,
+          restoredFromBackup: true
+        };
       }
     }
     return {
@@ -798,16 +821,25 @@ export async function syncWithGoogle(localDataset, { mode = 'merge' } = {}) {
     };
   }
 
-  const remote = createdNew ? emptyDataset() : await pullRemoteDataset(spreadsheetId);
-  const merged = mergeDatasets(localDataset, remote);
+  let remote = createdNew ? emptyDataset() : await pullRemoteDataset(spreadsheetId);
+  const remoteEmpty = !remote.buildings.length && !remote.tenants.length && !remote.bills.length;
+  let recoveredBackup = false;
+  if (remoteEmpty) {
+    const jsonBackup = await pullDriveJsonBackup();
+    if (jsonBackup && (jsonBackup.buildings.length || jsonBackup.tenants.length || jsonBackup.bills.length)) {
+      remote = jsonBackup;
+      recoveredBackup = true;
+    }
+  }
 
+  const merged = mergeDatasets(localDataset, remote);
   await pushDatasetToSheets(spreadsheetId, merged);
 
   return {
     spreadsheetId,
     dataset: merged,
     createdNew,
-    recoveredExisting
+    recoveredExisting: recoveredExisting || recoveredBackup
   };
 }
 

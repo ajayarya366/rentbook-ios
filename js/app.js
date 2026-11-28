@@ -166,7 +166,7 @@ async function runCloudSync({ mode = 'merge', silent = false } = {}) {
 
   syncInFlight = true;
   state.syncStatus = 'syncing';
-  state.syncMessage = mode === 'restore' ? 'Restoring from Google…' : 'Syncing with Google Sheets…';
+  state.syncMessage = mode === 'restore' ? 'Restoring from Gmail Drive…' : 'Backing up to your Gmail Drive…';
   renderHeader();
 
   try {
@@ -174,14 +174,14 @@ async function runCloudSync({ mode = 'merge', silent = false } = {}) {
     state.dataset = await saveLocalDataset(res.dataset);
     state.syncStatus = 'synced';
     state.lastSyncedAt = Date.now();
-    state.syncMessage = 'Synced with Google Drive & Sheets';
+    state.syncMessage = 'Backed up to Personal Gmail Drive';
     if (!silent) {
       if (res.recoveredExisting || mode === 'restore') {
-        showToast('All data restored from Google Sheet!');
+        showToast('All data restored from your Personal Gmail Drive!');
       } else if (res.createdNew) {
-        showToast('Created RentBook Database in Google Drive!');
+        showToast('Created RentBook Database in your Gmail Drive!');
       } else {
-        showToast('Synced with Google Sheets');
+        showToast('Backed up to your Personal Gmail Drive');
       }
     }
     renderAll();
@@ -790,7 +790,7 @@ function renderHome(container) {
       <div class="page-head">
         <div>
           <h1 class="page-title">Welcome to RentBook</h1>
-          <p class="page-sub">Your simple rent register for iPhone — synced to your Google Drive &amp; Sheet</p>
+          <p class="page-sub">Free rent register backed up inside your personal @gmail.com</p>
         </div>
       </div>
 
@@ -798,21 +798,21 @@ function renderHome(container) {
         <div class="icon-box" style="width:56px; height:56px; margin:0 auto 14px; border-radius:16px; font-family:var(--font-display); font-size:26px; font-weight:800;">₹</div>
         <h2 style="margin:0 0 8px; font-family:var(--font-display); font-size:20px;">Start Managing Your Properties</h2>
         <p style="margin:0 0 18px; color:var(--muted); font-size:14px; line-height:1.5; max-width:440px; margin-left:auto; margin-right:auto;">
-          Keep each building separate, track room rents &amp; meter readings in ₹, share PDF/PNG receipts, and connect Google Drive so all 3 users stay synced.
+          Keep each building separate, track room rents &amp; meter readings in ₹, share PDF/PNG receipts, and link your personal Gmail so your data &amp; photos are backed up free in your Drive.
         </p>
         <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
           <button type="button" id="empty-add-bldg" class="btn btn-primary">+ Add First Building</button>
-          <button type="button" id="empty-google-sync" class="btn btn-mint">Connect Google Drive</button>
+          <button type="button" id="empty-google-sync" class="btn btn-mint">Link Personal Gmail</button>
           <button type="button" id="empty-load-sample" class="btn btn-stone">Load Demo Data</button>
         </div>
       </div>
 
       <div class="card card-pad">
-        <h3 style="margin:0 0 12px; font-family:var(--font-display); font-size:15px;">How Your Data Works</h3>
+        <h3 style="margin:0 0 12px; font-family:var(--font-display); font-size:15px;">100% Free Storage in Your Personal Gmail</h3>
         <div style="display:grid; gap:10px; font-size:13.5px; color:var(--ink-soft);">
-          <div><strong>1. Always saved on iPhone:</strong> Permanent offline database works even with no signal.</div>
-          <div><strong>2. Google Drive &amp; Sheet Sync:</strong> Sign in with Google once (top-right button) to save all data &amp; photos into your own <em>RentBook Database</em> Google Sheet.</div>
-          <div><strong>3. Lost Phone / 3 Users:</strong> Sign in on a new iPhone to fetch everything back automatically, or invite 2 partners to the same Sheet.</div>
+          <div><strong>1. Saved offline on iPhone:</strong> Permanent database works instantly even without signal.</div>
+          <div><strong>2. Backed up in your Gmail Drive &amp; Sheet:</strong> No paid hosting &amp; no Google Workspace needed. Uses your normal free <code>@gmail.com</code> (creates <em>RentBook Data / RentBook Database</em> in your Drive — never touches your email inbox).</div>
+          <div><strong>3. Lost Phone Auto-Restore:</strong> Reinstall on a new phone, link the same <code>@gmail.com</code>, and everything loads right back.</div>
         </div>
       </div>
     `;
@@ -834,6 +834,8 @@ function renderHome(container) {
   const [mY, mM] = state.meterMonthKey.split('-').map(Number);
   const meterMonthLabel = mY && mM ? `${MONTHS[mM - 1]} ${mY}` : state.meterMonthKey;
 
+  const linkedGmail = getStoredToken() ? getStoredGoogleUser()?.email : '';
+
   container.innerHTML = `
     <div class="page-head" style="margin-bottom:12px;">
       <div>
@@ -842,9 +844,19 @@ function renderHome(container) {
       </div>
       <button type="button" id="home-sync-btn" class="btn btn-stone" style="font-size:12.5px;">
         <span class="sync-dot is-${state.syncStatus}"></span>
-        <span>${getStoredToken() ? 'Sync' : 'Backup'}</span>
+        <span>${getStoredToken() ? 'Synced' : 'Link Gmail'}</span>
       </button>
     </div>
+
+    ${!linkedGmail ? `
+      <div class="card" style="padding:12px 14px; margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--mint); border-color:rgba(0,122,255,0.18);">
+        <div style="min-width:0;">
+          <div style="font-weight:700; font-size:13.5px; color:var(--emerald-dark);">Link Personal Gmail for Auto-Backup</div>
+          <div style="font-size:12px; color:var(--ink-soft);">Free backup in your own Drive &amp; Sheet — recover anytime on a lost phone.</div>
+        </div>
+        <button type="button" id="home-link-gmail" class="btn btn-primary" style="padding:8px 13px; font-size:12.5px; flex-shrink:0;">Link Gmail</button>
+      </div>
+    ` : ''}
 
     ${buildings.length > 1 ? `
       <div class="chip-row" style="margin-bottom:14px;">
@@ -973,6 +985,7 @@ function renderHome(container) {
     if (getStoredToken()) runCloudSync({ mode: 'merge' });
     else openAccountSyncModal('cloud');
   });
+  document.getElementById('home-link-gmail')?.addEventListener('click', () => openAccountSyncModal('cloud'));
   container.querySelectorAll('[data-home-bldg]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.homeBuildingFilter = btn.dataset.homeBldg;
@@ -2627,9 +2640,9 @@ function openAccountSyncModal(tab = state.accountModalTab || 'cloud') {
 
   let body = `
     <div class="segmented" style="width:100%; display:grid; grid-template-columns:repeat(3,1fr); margin-bottom:16px;">
-      <button type="button" data-acc-tab="cloud" class="seg-btn ${tab === 'cloud' ? 'is-active' : ''}">Google Sync</button>
+      <button type="button" data-acc-tab="cloud" class="seg-btn ${tab === 'cloud' ? 'is-active' : ''}">Gmail Backup</button>
       <button type="button" data-acc-tab="users" class="seg-btn ${tab === 'users' ? 'is-active' : ''}">3 Users</button>
-      <button type="button" data-acc-tab="iphone" class="seg-btn ${tab === 'iphone' ? 'is-active' : ''}">iPhone &amp; Backup</button>
+      <button type="button" data-acc-tab="iphone" class="seg-btn ${tab === 'iphone' ? 'is-active' : ''}">iPhone &amp; Export</button>
     </div>
   `;
 
@@ -2644,35 +2657,35 @@ function openAccountSyncModal(tab = state.accountModalTab || 'cloud') {
             </div>
             <div style="min-width:0;">
               <div style="font-weight:700; font-size:14.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                ${hasToken ? esc(gUser?.name || 'Connected to Google') : 'Not connected to Google'}
+                ${hasToken ? esc(gUser?.email || gUser?.name || 'Personal Gmail Linked') : 'Personal Gmail Not Linked'}
               </div>
               <div style="font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                ${hasToken ? esc(gUser?.email || 'Drive & Sheets ready') : 'Data is saved safely on this iPhone'}
+                ${hasToken ? 'Auto-backing up to your Google Drive & Sheet' : 'Saved on this phone only until you link Gmail'}
               </div>
             </div>
           </div>
-          <span class="badge ${hasToken ? 'badge-paid' : 'badge-neutral'}">${hasToken ? 'Connected' : 'Local Only'}</span>
+          <span class="badge ${hasToken ? 'badge-paid' : 'badge-neutral'}">${hasToken ? 'Linked' : 'Phone Only'}</span>
         </div>
 
         ${sheetId ? `
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:8px; border-top:1px solid var(--border); font-size:12px;">
-            <span style="color:var(--muted);">Google Sheet linked</span>
-            <a href="https://docs.google.com/spreadsheets/d/${esc(sheetId)}/edit" target="_blank" rel="noopener" style="color:var(--emerald); font-weight:700;">Open in Google Sheets ↗</a>
+            <span style="color:var(--muted);">Saved in your Google Drive</span>
+            <a href="https://docs.google.com/spreadsheets/d/${esc(sheetId)}/edit" target="_blank" rel="noopener" style="color:var(--emerald); font-weight:700;">Open RentBook Sheet ↗</a>
           </div>
         ` : ''}
       </div>
 
       ${hasToken ? `
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px;">
-          <button type="button" id="gs-sync-now" class="btn btn-primary" style="border-radius:12px;">Sync Now</button>
-          <button type="button" id="gs-restore" class="btn btn-mint">Restore from Sheet</button>
+          <button type="button" id="gs-sync-now" class="btn btn-primary" style="border-radius:12px;">Backup Now</button>
+          <button type="button" id="gs-restore" class="btn btn-mint">Restore from Gmail</button>
         </div>
 
         <!-- Invite User 2 & User 3 -->
         <div style="border:1px solid var(--border); border-radius:16px; padding:14px; margin-bottom:14px;">
           <div style="font-weight:700; font-size:14.5px; margin-bottom:4px;">Share with User 2 &amp; User 3</div>
           <p style="margin:0 0 10px; font-size:12.5px; color:var(--muted); line-height:1.4;">
-            Enter your partner’s or caretaker’s Gmail to give them Editor access to the exact same <em>RentBook Database</em> Google Sheet.
+            Enter your partner’s or caretaker’s personal <code>@gmail.com</code> to share this exact <em>RentBook Database</em> Sheet.
           </p>
           <div style="display:flex; gap:8px; margin-bottom:8px;">
             <input type="email" id="gs-invite-email" placeholder="partner@gmail.com" class="input">
@@ -2681,43 +2694,52 @@ function openAccountSyncModal(tab = state.accountModalTab || 'cloud') {
           <button type="button" id="gs-copy-invite" class="btn btn-stone btn-block" style="font-size:13px; padding:10px;">Copy 1-Tap Team Join Link</button>
         </div>
 
-        <button type="button" id="gs-signout" class="btn btn-danger-soft btn-block" style="font-size:13.5px; padding:10px;">Sign out of Google</button>
+        <button type="button" id="gs-signout" class="btn btn-danger-soft btn-block" style="font-size:13.5px; padding:10px;">Unlink Personal Gmail</button>
       ` : `
-        <!-- Connect Google Client ID & Sign In -->
-        <div class="field">
-          <label>Google OAuth Client ID</label>
-          <input type="text" id="gs-client-id" value="${esc(clientId)}" placeholder="xxxx-yyyy.apps.googleusercontent.com" class="input" style="font-size:14px;">
+        <div style="background:var(--mint); border-radius:14px; padding:12px 14px; margin-bottom:14px; font-size:12.5px; color:var(--ink-soft); line-height:1.5;">
+          <strong style="color:var(--emerald-dark); display:block; margin-bottom:3px;">100% Free with Personal Gmail (No Google Workspace)</strong>
+          Sign in with your regular <code>@gmail.com</code>. All data &amp; photos are backed up automatically inside your Drive folder (<em>RentBook Data / RentBook Database</em>) — never inside emails. If your phone is lost, link the same Gmail on a new phone to restore everything.
         </div>
 
         <div style="display:grid; gap:8px; margin-bottom:14px;">
-          <button type="button" id="gs-signin" class="btn btn-primary btn-block">Sign in with Google (Drive &amp; Sheets)</button>
-          ${isIosStandalone() ? `<p style="margin:0; font-size:12px; color:var(--muted); text-align:center;">iPhone Home Screen mode uses safe Google redirect sign-in.</p>` : ''}
+          <button type="button" id="gs-signin" class="btn btn-primary btn-block">Sign in with Personal Gmail</button>
+          ${isIosStandalone() ? `<p style="margin:0; font-size:12px; color:var(--muted); text-align:center;">Opens Google Gmail sign-in safely and returns right to RentBook.</p>` : ''}
         </div>
 
-        <div style="border:1px solid var(--border); border-radius:14px; padding:12px; margin-bottom:14px;">
-          <div style="font-weight:700; font-size:13.5px; margin-bottom:6px;">Joining a Partner’s Sheet? (User 2 / User 3)</div>
-          <div style="display:flex; gap:8px;">
-            <input type="text" id="gs-join-sheet" value="${esc(sheetId)}" placeholder="Paste Google Sheet URL or ID" class="input" style="font-size:14px;">
-            <button type="button" id="gs-save-sheet" class="btn btn-stone">Save</button>
+        <details id="gs-setup-guide" ${clientId ? '' : 'open'} style="background:var(--bg); border-radius:14px; padding:12px; font-size:12.5px; color:var(--ink-soft);">
+          <summary style="font-weight:700; cursor:pointer; color:var(--emerald-dark);">
+            ${clientId ? 'Gmail App Key &amp; Partner Sheet Settings' : '1-Time Free Gmail App Key Setup (₹0 · Personal @gmail.com)'}
+          </summary>
+
+          <div style="margin-top:12px;">
+            <div class="field" style="margin-bottom:10px;">
+              <label>Free Google OAuth App Key (Client ID — Public ID, NOT a password)</label>
+              <input type="text" id="gs-client-id" value="${esc(clientId)}" placeholder="xxxx-yyyy.apps.googleusercontent.com" class="input" style="font-size:14px;">
+            </div>
+
+            <div style="border:1px solid var(--border); background:var(--surface); border-radius:12px; padding:10px; margin-bottom:12px;">
+              <div style="font-weight:700; font-size:12.5px; margin-bottom:6px;">Joining a Partner’s Gmail Sheet? (User 2 / User 3)</div>
+              <div style="display:flex; gap:8px;">
+                <input type="text" id="gs-join-sheet" value="${esc(sheetId)}" placeholder="Paste Sheet link or ID" class="input" style="font-size:13.5px; padding:8px 10px;">
+                <button type="button" id="gs-save-sheet" class="btn btn-stone" style="padding:8px 12px;">Save</button>
+              </div>
+            </div>
+
+            <ol style="padding-left:18px; margin:8px 0 6px; line-height:1.55;">
+              <li>Sign in to <strong>console.cloud.google.com</strong> with your normal free <strong>@gmail.com</strong> (ignore any Google Workspace ads — no payment or card needed).</li>
+              <li>Create a project → enable <strong>Google Sheets API</strong> &amp; <strong>Google Drive API</strong>.</li>
+              <li>In <strong>OAuth consent screen / Audience</strong>, choose <strong>External</strong> (never "Internal" — that requires paid Workspace) and add up to <strong>3 @gmail.com emails</strong> under Test Users.</li>
+              <li>Under <strong>Clients / Credentials → Create OAuth Client ID → Web application</strong>, paste:<br>
+                Origin:<br>
+                <code style="display:inline-block; background:#fff; padding:3px 7px; border-radius:6px; margin-top:3px; word-break:break-all;">${esc(originUrl)}</code>
+                <button type="button" data-copy-val="${esc(originUrl)}" class="btn btn-stone" style="padding:3px 8px; font-size:11px; margin-left:4px;">Copy</button><br>
+                Redirect URI:<br>
+                <code style="display:inline-block; background:#fff; padding:3px 7px; border-radius:6px; margin-top:3px; word-break:break-all;">${esc(redirectUrl)}</code>
+                <button type="button" data-copy-val="${esc(redirectUrl)}" class="btn btn-stone" style="padding:3px 8px; font-size:11px; margin-left:4px;">Copy</button>
+              </li>
+              <li>Paste the generated public <strong>Client ID</strong> above once (or put it in <code>js/config.js</code> on GitHub so you never see setup again).</li>
+            </ol>
           </div>
-        </div>
-
-        <details style="background:var(--bg); border-radius:14px; padding:12px; font-size:12.5px; color:var(--ink-soft);">
-          <summary style="font-weight:700; cursor:pointer; color:var(--emerald-dark);">How to get your free Google Client ID (3 mins)</summary>
-          <ol style="padding-left:18px; margin:10px 0 6px; line-height:1.55;">
-            <li>Open <strong>console.cloud.google.com</strong> → New Project → Enable <strong>Google Sheets API</strong> &amp; <strong>Google Drive API</strong>.</li>
-            <li>Go to <strong>OAuth consent screen</strong> → External (Testing) → Add your <strong>3 Gmail addresses</strong> under Test Users.</li>
-            <li>Go to <strong>Credentials → Create Credentials → OAuth client ID → Web application</strong>.</li>
-            <li>Paste this <strong>Authorized JavaScript origin</strong>:<br>
-              <code style="display:inline-block; background:#fff; padding:3px 7px; border-radius:6px; margin-top:3px; word-break:break-all;">${esc(originUrl)}</code>
-              <button type="button" data-copy-val="${esc(originUrl)}" class="btn btn-stone" style="padding:3px 8px; font-size:11px; margin-left:4px;">Copy</button>
-            </li>
-            <li>Paste this <strong>Authorized redirect URI</strong>:<br>
-              <code style="display:inline-block; background:#fff; padding:3px 7px; border-radius:6px; margin-top:3px; word-break:break-all;">${esc(redirectUrl)}</code>
-              <button type="button" data-copy-val="${esc(redirectUrl)}" class="btn btn-stone" style="padding:3px 8px; font-size:11px; margin-left:4px;">Copy</button>
-            </li>
-            <li>Copy the generated <strong>Client ID</strong> and paste it above (or in <code>js/config.js</code> on GitHub).</li>
-          </ol>
         </details>
       `}
     `;
@@ -2798,7 +2820,7 @@ function openAccountSyncModal(tab = state.accountModalTab || 'cloud') {
     `;
   }
 
-  openModal('Team (3 Users) & Google Cloud', body);
+  openModal('Personal Gmail Backup & Team (3 Users)', body);
 
   document.querySelectorAll('[data-acc-tab]').forEach((btn) => {
     btn.addEventListener('click', () => openAccountSyncModal(btn.dataset.accTab));
@@ -2821,7 +2843,12 @@ function openAccountSyncModal(tab = state.accountModalTab || 'cloud') {
           await runCloudSync({ mode: 'merge' });
         }
       } catch (err) {
-        showToast(err.message || 'Google sign-in failed', 'error');
+        if (err.code === 'MISSING_CLIENT_ID') {
+          const det = document.getElementById('gs-setup-guide');
+          if (det) det.open = true;
+          document.getElementById('gs-client-id')?.focus();
+        }
+        showToast(err.message || 'Gmail sign-in failed', 'error');
       }
     });
 
@@ -2906,10 +2933,23 @@ function openAccountSyncModal(tab = state.accountModalTab || 'cloud') {
       if (copyToClipboard(url)) showToast('App link copied!');
     });
 
-    document.getElementById('bk-export-json')?.addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(state.dataset, null, 2)], { type: 'application/json' });
-      triggerBlobDownload(blob, `rentbook-backup-${todayISO()}.json`);
-      showToast('JSON backup exported');
+    document.getElementById('bk-export-json')?.addEventListener('click', async () => {
+      const jsonStr = JSON.stringify(state.dataset, null, 2);
+      const filename = `rentbook-backup-${todayISO()}.json`;
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      if (navigator.canShare && navigator.share) {
+        try {
+          const file = new File([blob], filename, { type: 'application/json' });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({ title: 'RentBook Backup', files: [file] });
+            return;
+          }
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      triggerBlobDownload(blob, filename);
+      showToast('Backup file saved (can be saved to iCloud / Files)');
     });
 
     document.getElementById('bk-import-json')?.addEventListener('change', async (e) => {
@@ -2982,16 +3022,16 @@ async function initApp() {
 
   if (getStoredToken()) {
     state.syncStatus = 'synced';
-    state.syncMessage = 'Connected to Google Drive & Sheets';
+    state.syncMessage = 'Backed up to Personal Gmail Drive';
   } else if (getClientId()) {
     state.syncStatus = 'needs-auth';
-    state.syncMessage = 'Tap to sign in with Google';
+    state.syncMessage = 'Tap to link your Personal Gmail';
   }
 
   renderAll();
 
   if (inviteInfo.joined) {
-    showToast('Team workspace linked! Sign in with Google to sync.', 'info');
+    showToast('Team Gmail backup linked! Sign in with your personal Gmail to sync.', 'info');
     openAccountSyncModal('cloud');
   } else if (justAuthenticated || getStoredToken()) {
     await runCloudSync({ mode: justAuthenticated ? 'merge' : 'merge', silent: !justAuthenticated });

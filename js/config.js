@@ -1,10 +1,10 @@
 /**
- * RentBook Optional Configuration
+ * RentBook Optional Personal Gmail App Key Configuration
  *
- * You can leave googleClientId blank and enter it once inside the app
- * (top-right Account -> Google Sync -> Setup), OR paste your Google Cloud
- * OAuth Web Client ID here before pushing to GitHub so all 3 iPhones
- * get it automatically.
+ * Uses your regular free personal @gmail.com (NO Google Workspace or paid
+ * server required). Paste the public OAuth Client ID once below before pushing
+ * to GitHub so every iPhone sees a 1-tap "Sign in with Personal Gmail" button
+ * without ever seeing setup instructions.
  */
 window.RENTBOOK_CONFIG = {
   googleClientId: '',
