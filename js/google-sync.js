@@ -30,11 +30,11 @@ const MAX_CELL_CHARS = 44000;
 
 export const SHEET_SCHEMAS = {
   Buildings: ['id', 'name', 'address', 'defaultElecRate', 'defaultMaintenance', 'createdBy', 'createdAt', 'updatedAt', 'deletedAt'],
-  Rooms: ['id', 'buildingId', 'roomNumber', 'rent', 'type', 'capacity', 'status', 'lastMeterReading', 'createdAt', 'updatedAt', 'deletedAt'],
-  Tenants: ['id', 'buildingId', 'fullName', 'contactNumber', 'aadhaarNumber', 'photo1', 'photo2', 'aadhaarImg1', 'aadhaarImg2', 'createdBy', 'createdAt', 'updatedAt', 'deletedAt'],
-  Bookings: ['id', 'buildingId', 'roomId', 'tenantId', 'startDate', 'advanceDeposit', 'refName', 'refContact', 'notes', 'status', 'moveOutDate', 'vacateNotes', 'createdBy', 'vacatedBy', 'createdAt', 'updatedAt', 'deletedAt'],
-  MeterReadings: ['id', 'buildingId', 'roomId', 'monthKey', 'prevReading', 'currReading', 'unitsUsed', 'savedBy', 'createdAt', 'updatedAt', 'deletedAt'],
-  Bills: ['id', 'buildingId', 'roomId', 'bookingId', 'tenantId', 'month', 'year', 'rentAmount', 'prevMeter', 'currMeter', 'unitsConsumed', 'ratePerUnit', 'elecCharge', 'maintenanceCharge', 'totalPayable', 'amountPaid', 'balanceDue', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'deletedAt'],
+  Rooms: ['id', 'buildingId', 'roomNumber', 'rent', 'advanceDeposit', 'electricityRate', 'meterCharge', 'type', 'capacity', 'status', 'lastMeterReading', 'createdAt', 'updatedAt', 'deletedAt'],
+  Tenants: ['id', 'buildingId', 'fullName', 'contactNumber', 'job', 'aadhaarNumber', 'photo1', 'photo2', 'aadhaarImg1', 'aadhaarImg2', 'aadhaarBack1', 'aadhaarBack2', 'createdBy', 'createdAt', 'updatedAt', 'deletedAt'],
+  Bookings: ['id', 'buildingId', 'roomId', 'tenantId', 'startDate', 'advanceDeposit', 'tenantRole', 'electricityMode', 'fixedElectricityAmount', 'prorateFirstMonth', 'refName', 'refContact', 'notes', 'status', 'moveOutDate', 'vacateNotes', 'createdBy', 'vacatedBy', 'createdAt', 'updatedAt', 'deletedAt'],
+  MeterReadings: ['id', 'buildingId', 'roomId', 'monthKey', 'readingDate', 'prevReading', 'currReading', 'unitsUsed', 'savedBy', 'createdAt', 'updatedAt', 'deletedAt'],
+  Bills: ['id', 'buildingId', 'roomId', 'bookingId', 'tenantId', 'month', 'year', 'rentAmount', 'prevMeter', 'currMeter', 'unitsConsumed', 'ratePerUnit', 'elecCharge', 'fixedElectricityAmount', 'maintenanceCharge', 'meterCharge', 'discount', 'totalPayable', 'amountPaid', 'balanceDue', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'deletedAt'],
   Payments: ['id', 'receiptNo', 'billId', 'buildingId', 'roomId', 'tenantId', 'amountReceived', 'paymentDate', 'paymentMethod', 'notes', 'recordedBy', 'balanceAfterPayment', 'totalPaidAfterPayment', 'createdAt', 'updatedAt', 'deletedAt'],
   Settings: ['key', 'value', 'updatedAt']
 };
@@ -486,7 +486,7 @@ function headerFormatRequest(sheetId) {
       range: { sheetId, startRowIndex: 0, endRowIndex: 1 },
       cell: {
         userEnteredFormat: {
-          backgroundColor: { red: 0.0, green: 0.40, blue: 0.84 },
+          backgroundColor: { red: 0.0, green: 0.36, blue: 0.34 },
           textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }
         }
       },
@@ -547,27 +547,31 @@ function datasetToSheetMatrices(dataset) {
       b.createdBy || '', numOrZero(b.createdAt), numOrZero(b.updatedAt), b.deletedAt || ''
     ]),
     Rooms: toRows(ds.rooms, SHEET_SCHEMAS.Rooms, (r) => [
-      r.id, r.buildingId || '', String(r.roomNumber || ''), numOrZero(r.rent), r.type || 'Single',
-      numOrZero(r.capacity || 1), r.status || 'Available', numOrZero(r.lastMeterReading),
+      r.id, r.buildingId || '', String(r.roomNumber || ''), numOrZero(r.rent),
+      numOrZero(r.advanceDeposit), numOrZero(r.electricityRate ?? 8), numOrZero(r.meterCharge),
+      r.type || 'Single', numOrZero(r.capacity || 3), r.status || 'Available', numOrZero(r.lastMeterReading),
       numOrZero(r.createdAt), numOrZero(r.updatedAt), r.deletedAt || ''
     ]),
     Tenants: toRows(ds.tenants, SHEET_SCHEMAS.Tenants, (t) => {
       const [p1, p2] = splitCell(t.photoDataUrl);
       const [a1, a2] = splitCell(t.aadhaarImgDataUrl);
+      const [ab1, ab2] = splitCell(t.aadhaarBackDataUrl);
       return [
-        t.id, t.buildingId || '', t.fullName || '', t.contactNumber || '', t.aadhaarNumber || '',
-        p1, p2, a1, a2,
+        t.id, t.buildingId || '', t.fullName || '', t.contactNumber || '', t.job || '', t.aadhaarNumber || '',
+        p1, p2, a1, a2, ab1, ab2,
         t.createdBy || '', numOrZero(t.createdAt), numOrZero(t.updatedAt), t.deletedAt || ''
       ];
     }),
     Bookings: toRows(ds.bookings, SHEET_SCHEMAS.Bookings, (bk) => [
       bk.id, bk.buildingId || '', bk.roomId || '', bk.tenantId || '', bk.startDate || '',
-      numOrZero(bk.advanceDeposit), bk.refName || '', bk.refContact || '', bk.notes || '',
+      numOrZero(bk.advanceDeposit), bk.tenantRole || 'primary', bk.electricityMode || 'meter',
+      numOrZero(bk.fixedElectricityAmount), bk.prorateFirstMonth !== false ? '1' : '0',
+      bk.refName || '', bk.refContact || '', bk.notes || '',
       bk.status || 'Active', bk.moveOutDate || '', bk.vacateNotes || '',
       bk.createdBy || '', bk.vacatedBy || '', numOrZero(bk.createdAt), numOrZero(bk.updatedAt), bk.deletedAt || ''
     ]),
     MeterReadings: toRows(ds.meterReadings, SHEET_SCHEMAS.MeterReadings, (m) => [
-      m.id, m.buildingId || '', m.roomId || '', m.monthKey || '',
+      m.id, m.buildingId || '', m.roomId || '', m.monthKey || '', m.readingDate || '',
       numOrZero(m.prevReading), numOrZero(m.currReading), numOrZero(m.unitsUsed),
       m.savedBy || '', numOrZero(m.createdAt), numOrZero(m.updatedAt), m.deletedAt || ''
     ]),
@@ -575,14 +579,18 @@ function datasetToSheetMatrices(dataset) {
       bl.id, bl.buildingId || '', bl.roomId || '', bl.bookingId || '', bl.tenantId || '',
       numOrZero(bl.month), numOrZero(bl.year), numOrZero(bl.rentAmount),
       numOrZero(bl.prevMeter), numOrZero(bl.currMeter), numOrZero(bl.unitsConsumed),
-      numOrZero(bl.ratePerUnit), numOrZero(bl.elecCharge), numOrZero(bl.maintenanceCharge),
+      numOrZero(bl.ratePerUnit), numOrZero(bl.elecCharge),
+      bl.fixedElectricityAmount !== null && bl.fixedElectricityAmount !== undefined && bl.fixedElectricityAmount !== ''
+        ? numOrZero(bl.fixedElectricityAmount)
+        : '',
+      numOrZero(bl.maintenanceCharge), numOrZero(bl.meterCharge), numOrZero(bl.discount),
       numOrZero(bl.totalPayable), numOrZero(bl.amountPaid), numOrZero(bl.balanceDue),
       bl.status || 'Unpaid', bl.createdBy || '', bl.updatedBy || '',
       numOrZero(bl.createdAt), numOrZero(bl.updatedAt), bl.deletedAt || ''
     ]),
     Payments: toRows(ds.payments, SHEET_SCHEMAS.Payments, (p) => [
       p.id, p.receiptNo || '', p.billId || '', p.buildingId || '', p.roomId || '', p.tenantId || '',
-      numOrZero(p.amountReceived), p.paymentDate || '', p.paymentMethod || 'UPI', p.notes || '',
+      numOrZero(p.amountReceived), p.paymentDate || '', p.paymentMethod || 'Cash', p.notes || '',
       p.recordedBy || '', numOrZero(p.balanceAfterPayment), numOrZero(p.totalPaidAfterPayment),
       numOrZero(p.createdAt), numOrZero(p.updatedAt), p.deletedAt || ''
     ]),
@@ -630,7 +638,10 @@ function sheetMatricesToDataset(valueRanges) {
   ds.rooms = parseObjects('Rooms').map((r) => ({
     ...r,
     rent: numOrZero(r.rent),
-    capacity: Math.max(1, numOrZero(r.capacity || 1)),
+    advanceDeposit: numOrZero(r.advanceDeposit),
+    electricityRate: r.electricityRate !== undefined && r.electricityRate !== '' ? numOrZero(r.electricityRate) : 8,
+    meterCharge: numOrZero(r.meterCharge),
+    capacity: Math.max(1, numOrZero(r.capacity || 3)),
     lastMeterReading: numOrZero(r.lastMeterReading),
     createdAt: numOrZero(r.createdAt),
     updatedAt: numOrZero(r.updatedAt),
@@ -642,9 +653,11 @@ function sheetMatricesToDataset(valueRanges) {
     buildingId: t.buildingId || '',
     fullName: t.fullName,
     contactNumber: t.contactNumber,
+    job: t.job || '',
     aadhaarNumber: t.aadhaarNumber,
     photoDataUrl: joinCell(t.photo1, t.photo2),
     aadhaarImgDataUrl: joinCell(t.aadhaarImg1, t.aadhaarImg2),
+    aadhaarBackDataUrl: joinCell(t.aadhaarBack1, t.aadhaarBack2),
     createdBy: t.createdBy,
     createdAt: numOrZero(t.createdAt),
     updatedAt: numOrZero(t.updatedAt),
@@ -654,6 +667,11 @@ function sheetMatricesToDataset(valueRanges) {
   ds.bookings = parseObjects('Bookings').map((bk) => ({
     ...bk,
     advanceDeposit: numOrZero(bk.advanceDeposit),
+    tenantRole: bk.tenantRole === 'roommate' ? 'roommate' : 'primary',
+    electricityMode: bk.electricityMode === 'fixed' ? 'fixed' : 'meter',
+    fixedElectricityAmount: numOrZero(bk.fixedElectricityAmount),
+    prorateFirstMonth: bk.prorateFirstMonth !== '0' && bk.prorateFirstMonth !== 'false',
+    status: bk.status === 'Active' ? 'Active' : 'Ended',
     createdAt: numOrZero(bk.createdAt),
     updatedAt: numOrZero(bk.updatedAt),
     deletedAt: bk.deletedAt ? numOrZero(bk.deletedAt) : ''
@@ -661,6 +679,7 @@ function sheetMatricesToDataset(valueRanges) {
 
   ds.meterReadings = parseObjects('MeterReadings').map((m) => ({
     ...m,
+    readingDate: m.readingDate || '',
     prevReading: numOrZero(m.prevReading),
     currReading: numOrZero(m.currReading),
     unitsUsed: numOrZero(m.unitsUsed),
@@ -679,7 +698,12 @@ function sheetMatricesToDataset(valueRanges) {
     unitsConsumed: numOrZero(bl.unitsConsumed),
     ratePerUnit: numOrZero(bl.ratePerUnit),
     elecCharge: numOrZero(bl.elecCharge),
+    fixedElectricityAmount: bl.fixedElectricityAmount !== undefined && bl.fixedElectricityAmount !== ''
+      ? numOrZero(bl.fixedElectricityAmount)
+      : null,
     maintenanceCharge: numOrZero(bl.maintenanceCharge),
+    meterCharge: numOrZero(bl.meterCharge),
+    discount: numOrZero(bl.discount),
     totalPayable: numOrZero(bl.totalPayable),
     amountPaid: numOrZero(bl.amountPaid),
     balanceDue: numOrZero(bl.balanceDue),
@@ -708,7 +732,7 @@ function sheetMatricesToDataset(valueRanges) {
     }
   }
 
-  return ds;
+  return normalizeDataset(ds);
 }
 
 // ==========================================================================
@@ -716,14 +740,14 @@ function sheetMatricesToDataset(valueRanges) {
 // ==========================================================================
 
 export async function pullRemoteDataset(spreadsheetId) {
-  const ranges = Object.keys(SHEET_SCHEMAS).map((t) => `ranges=${encodeURIComponent(`${t}!A1:Z5000`)}`).join('&');
+  const ranges = Object.keys(SHEET_SCHEMAS).map((t) => `ranges=${encodeURIComponent(`${t}!A1:AF5000`)}`).join('&');
   const res = await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values:batchGet?${ranges}`);
   return sheetMatricesToDataset(res.valueRanges || []);
 }
 
 export async function pushDatasetToSheets(spreadsheetId, dataset) {
   const matrices = datasetToSheetMatrices(dataset);
-  const ranges = Object.keys(matrices).map((t) => `${t}!A1:Z5000`);
+  const ranges = Object.keys(matrices).map((t) => `${t}!A1:AF5000`);
 
   // Clear existing rows before writing merged matrix so deleted rows are removed cleanly
   await gFetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values:batchClear`, {

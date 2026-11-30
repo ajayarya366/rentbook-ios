@@ -1,13 +1,13 @@
 {
-  "name": "RentBook — Landlord & Room Manager",
+  "name": "RentBook — Building & Room Manager",
   "short_name": "RentBook",
-  "description": "Manage buildings, rooms, tenants, electricity billing, payments & receipts in ₹ with Google Drive & Sheets sync.",
+  "description": "Manage buildings, rooms, tenants, monthly bills and rent receipts in ₹.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F2F2F7",
-  "theme_color": "#007AFF",
+  "background_color": "#F9F6F1",
+  "theme_color": "#005B57",
   "icons": [
     {
       "src": "./icons/icon-180.png",

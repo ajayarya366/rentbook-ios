@@ -1,17 +1,12 @@
 /* ==========================================================================
-   RentBook — Payment Receipts (Valid Offline PDF + High-Res PNG + Share)
+   RentBook — Payment Receipts (Offline A4/A5 PDF + PNG + WhatsApp Share)
+   Updated for Emerald theme, Fixed/Meter electricity, Meter fee & Discount
    ========================================================================== */
 
 import { MONTHS } from './db.js';
+import { inr, outstanding } from './billing.js';
 
-export function formatINR(amount) {
-  const num = Number(amount) || 0;
-  const sign = num < 0 ? '-' : '';
-  return sign + '₹' + Math.abs(num).toLocaleString('en-IN', {
-    minimumFractionDigits: num % 1 === 0 ? 0 : 2,
-    maximumFractionDigits: 2
-  });
-}
+export const formatINR = inr;
 
 export function formatDate(isoStr) {
   if (!isoStr) return '—';
@@ -22,35 +17,12 @@ export function formatDate(isoStr) {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-export function buildReceiptText(payment, bill, bldg, room, tenant, settings) {
+export function buildReceiptText(payment, bill, bldg, room, tenant, paidUpTo = null) {
   const monthLabel = bill ? `${MONTHS[bill.month]} ${bill.year}` : '—';
-  const remDue = bill ? bill.balanceDue : (payment.balanceAfterPayment ?? 0);
-  const landlord = settings?.landlordName || bldg?.name || 'RentBook';
-
-  return [
-    `RENT PAYMENT RECEIPT`,
-    `${landlord}`,
-    `Receipt No: ${payment.receiptNo}`,
-    `Date: ${formatDate(payment.paymentDate)}`,
-    `------------------------------`,
-    `Building: ${bldg?.name || 'Building'}`,
-    `Room: ${room?.roomNumber || '—'}${room?.type ? ` (${room.type})` : ''}`,
-    `Tenant: ${tenant?.fullName || 'Tenant'}${tenant?.contactNumber ? ` (${tenant.contactNumber})` : ''}`,
-    `Billing Month: ${monthLabel}`,
-    `------------------------------`,
-    bill ? `Monthly Room Rent: ${formatINR(bill.rentAmount)}` : '',
-    bill ? `Electricity (${bill.prevMeter} -> ${bill.currMeter} = ${bill.unitsConsumed} units × ₹${bill.ratePerUnit}): ${formatINR(bill.elecCharge)}` : '',
-    bill && Number(bill.maintenanceCharge) > 0 ? `Maintenance Charges: ${formatINR(bill.maintenanceCharge)}` : '',
-    bill ? `Total Payable: ${formatINR(bill.totalPayable)}` : '',
-    `------------------------------`,
-    `Amount Paid (This Receipt): ${formatINR(payment.amountReceived)}`,
-    bill ? `Total Paid So Far: ${formatINR(bill.amountPaid)}` : '',
-    `Remaining Outstanding Due: ${formatINR(remDue)}`,
-    `Payment Mode: ${payment.paymentMethod}`,
-    `Recorded By: ${payment.recordedBy || 'Owner'}`,
-    payment.notes ? `Note: ${payment.notes}` : '',
-    settings?.upiId ? `UPI ID: ${settings.upiId}` : ''
-  ].filter(Boolean).join('\n');
+  const totalPaid = paidUpTo !== null ? paidUpTo : (bill ? bill.amountPaid : payment.totalPaidAfterPayment);
+  const remDue = bill ? outstanding(bill.totalPayable, totalPaid) : (payment.balanceAfterPayment ?? 0);
+  const receiptNum = String(payment.receiptNo || '').startsWith('#') ? payment.receiptNo : `#${payment.receiptNo}`;
+  return `Receipt ${receiptNum}: Received ${inr(payment.amountReceived)} from ${tenant?.fullName || 'Tenant'} for Room ${room?.roomNumber || '—'} (${bldg?.name || 'Building'}), ${monthLabel}. Balance due: ${inr(remDue)}.`;
 }
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
@@ -67,84 +39,82 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings) {
+export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings, paidUpTo = null) {
   const canvas = document.createElement('canvas');
   const W = 900;
-  const H = 1270;
+  const H = 1320;
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  // Pure white outer card background
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, W, H);
 
-  // iOS Blue Header Banner
+  // Lovable Emerald Gradient Header
   const grad = ctx.createLinearGradient(0, 0, W, 200);
-  grad.addColorStop(0, '#0051D5');
-  grad.addColorStop(1, '#007AFF');
+  grad.addColorStop(0, '#004848');
+  grad.addColorStop(1, '#00685A');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, 205);
 
-  ctx.fillStyle = 'rgba(255,255,255,0.78)';
-  ctx.font = 'bold 20px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('RENT PAYMENT RECEIPT', 56, 62);
+  ctx.fillStyle = 'rgba(255,255,255,0.82)';
+  ctx.font = 'bold 20px "Outfit", -apple-system, sans-serif';
+  ctx.fillText('PAYMENT RECEIPT', 56, 66);
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 40px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText(bldg?.name || settings?.landlordName || 'RentBook Property', 56, 114);
+  ctx.font = 'bold 38px "Outfit", -apple-system, sans-serif';
+  ctx.fillText(bldg?.name || settings?.landlordName || 'RentBook', 56, 118);
 
-  if (bldg?.address || settings?.landlordPhone) {
-    ctx.font = '500 22px -apple-system, BlinkMacSystemFont, sans-serif';
+  if (bldg?.address) {
+    ctx.font = '500 22px "DM Sans", -apple-system, sans-serif';
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    const sub = [bldg?.address, settings?.landlordPhone].filter(Boolean).join(' • ');
-    ctx.fillText(sub, 56, 156);
+    ctx.fillText(bldg.address, 56, 158);
   }
 
-  // Receipt # and Date on top right
+  const rLabel = String(payment.receiptNo || '').startsWith('RB-')
+    ? payment.receiptNo
+    : `Receipt #${payment.receiptNo}`;
   ctx.textAlign = 'right';
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 26px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText(payment.receiptNo, W - 56, 68);
-  ctx.font = '500 22px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.font = 'bold 26px "Outfit", -apple-system, sans-serif';
+  ctx.fillText(rLabel, W - 56, 68);
+  ctx.font = '500 22px "DM Sans", -apple-system, sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.88)';
   ctx.fillText(formatDate(payment.paymentDate), W - 56, 108);
   ctx.textAlign = 'left';
 
-  // Tenant & Room Card
   let y = 240;
-  ctx.fillStyle = '#F2F5FA';
+  ctx.fillStyle = '#F9F6F1';
   drawRoundedRect(ctx, 56, y, W - 112, 172, 20);
   ctx.fill();
-  ctx.strokeStyle = '#E2E8F0';
+  ctx.strokeStyle = '#E3DDD3';
   ctx.lineWidth = 2;
   ctx.stroke();
 
   const drawPair = (label, val, x, yy) => {
-    ctx.fillStyle = '#68707D';
-    ctx.font = 'bold 17px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillStyle = '#566768';
+    ctx.font = 'bold 17px "DM Sans", -apple-system, sans-serif';
     ctx.fillText(label.toUpperCase(), x, yy);
-    ctx.fillStyle = '#1C1C1E';
-    ctx.font = 'bold 24px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillStyle = '#071F20';
+    ctx.font = 'bold 24px "Outfit", -apple-system, sans-serif';
     ctx.fillText(String(val).slice(0, 32), x, yy + 32);
   };
 
-  drawPair('Tenant Name', tenant?.fullName || 'Tenant', 86, y + 44);
-  drawPair('Phone', tenant?.contactNumber || '—', 480, y + 44);
+  drawPair('Tenant', tenant?.fullName || 'Tenant', 86, y + 44);
+  drawPair('Contact', tenant?.contactNumber || '—', 480, y + 44);
   drawPair('Room', `Room ${room?.roomNumber || '—'}${room?.type ? ` (${room.type})` : ''}`, 86, y + 116);
-  drawPair('Billing Month', bill ? `${MONTHS[bill.month]} ${bill.year}` : '—', 480, y + 116);
+  drawPair('Bill month', bill ? `${MONTHS[bill.month]} ${bill.year}` : '—', 480, y + 116);
 
-  // Itemized Bill Breakdown
   y = 468;
-  ctx.fillStyle = '#68707D';
-  ctx.font = 'bold 20px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillStyle = '#566768';
+  ctx.font = 'bold 20px "DM Sans", -apple-system, sans-serif';
   ctx.fillText('BILL BREAKDOWN', 56, y);
   ctx.textAlign = 'right';
   ctx.fillText('AMOUNT', W - 56, y);
   ctx.textAlign = 'left';
 
   y += 20;
-  ctx.strokeStyle = '#E2E8F0';
+  ctx.strokeStyle = '#E3DDD3';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(56, y);
@@ -152,100 +122,94 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings)
   ctx.stroke();
 
   const drawRow = (left, right, sub = '', bold = false) => {
-    y += 52;
-    ctx.fillStyle = '#1C1C1E';
-    ctx.font = `${bold ? 'bold' : '500'} 24px -apple-system, BlinkMacSystemFont, sans-serif`;
+    y += 48;
+    ctx.fillStyle = '#071F20';
+    ctx.font = `${bold ? 'bold' : '500'} 23px "DM Sans", -apple-system, sans-serif`;
     ctx.fillText(left, 56, y);
     ctx.textAlign = 'right';
-    ctx.font = `bold 24px -apple-system, BlinkMacSystemFont, sans-serif`;
+    ctx.font = 'bold 23px "Outfit", -apple-system, sans-serif';
     ctx.fillText(right, W - 56, y);
     ctx.textAlign = 'left';
     if (sub) {
-      y += 28;
-      ctx.fillStyle = '#68707D';
-      ctx.font = '500 18px -apple-system, BlinkMacSystemFont, sans-serif';
+      y += 26;
+      ctx.fillStyle = '#566768';
+      ctx.font = '500 18px "DM Sans", -apple-system, sans-serif';
       ctx.fillText(sub, 56, y);
     }
   };
 
   if (bill) {
-    drawRow('Monthly Room Rent', formatINR(bill.rentAmount));
+    const isFixed = bill.fixedElectricityAmount !== null && bill.fixedElectricityAmount !== undefined;
+    drawRow('Monthly room rent', inr(bill.rentAmount));
     drawRow(
-      'Electricity Charges',
-      formatINR(bill.elecCharge),
-      `Meter: ${bill.prevMeter} → ${bill.currMeter} (${bill.unitsConsumed} units × ₹${bill.ratePerUnit}/unit)`
+      isFixed ? 'Fixed light bill' : 'Electricity',
+      inr(bill.elecCharge),
+      isFixed ? '' : `${bill.prevMeter} -> ${bill.currMeter} (${bill.unitsConsumed} units @ ₹${bill.ratePerUnit}/unit)`
     );
-    drawRow('Maintenance Charges', formatINR(bill.maintenanceCharge));
-    y += 24;
-    ctx.strokeStyle = '#E2E8F0';
+    drawRow('Maintenance', inr(bill.maintenanceCharge));
+    if (Number(bill.meterCharge) > 0) {
+      drawRow('Monthly meter fee', inr(bill.meterCharge));
+    }
+    if (Number(bill.discount) > 0) {
+      drawRow('Discount', `- ${inr(bill.discount)}`);
+    }
+    y += 22;
+    ctx.strokeStyle = '#E3DDD3';
     ctx.beginPath();
     ctx.moveTo(56, y);
     ctx.lineTo(W - 56, y);
     ctx.stroke();
-    drawRow('Total Bill Payable', formatINR(bill.totalPayable), '', true);
-    if (Number(bill.amountPaid) > Number(payment.amountReceived)) {
-      drawRow('Total Paid on Bill (All Receipts)', formatINR(bill.amountPaid));
-    }
+    drawRow('Total bill', inr(bill.totalPayable), '', true);
   }
 
-  // Paid Banner Box
-  y += 44;
-  ctx.fillStyle = '#E6F5EC';
+  const paidSoFar = paidUpTo !== null ? paidUpTo : (bill ? Number(bill.amountPaid || 0) : Number(payment.totalPaidAfterPayment || payment.amountReceived));
+  const remDue = bill ? outstanding(bill.totalPayable, paidSoFar) : (payment.balanceAfterPayment ?? 0);
+
+  y += 38;
+  ctx.fillStyle = '#DEF0EC';
   drawRoundedRect(ctx, 56, y, W - 112, 114, 20);
   ctx.fill();
 
-  ctx.fillStyle = '#137947';
-  ctx.font = 'bold 21px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('AMOUNT PAID (THIS RECEIPT)', 86, y + 46);
-  ctx.font = '500 19px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText(`${payment.paymentMethod} • Recorded by ${payment.recordedBy || 'Owner'}`, 86, y + 82);
+  ctx.fillStyle = '#005B57';
+  ctx.font = 'bold 21px "DM Sans", -apple-system, sans-serif';
+  ctx.fillText(`AMOUNT RECEIVED (${payment.method || payment.paymentMethod})`, 86, y + 46);
+  ctx.font = '500 19px "DM Sans", -apple-system, sans-serif';
+  ctx.fillText(`Total paid so far: ${inr(paidSoFar)}`, 86, y + 82);
 
   ctx.textAlign = 'right';
-  ctx.font = 'bold 42px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText(formatINR(payment.amountReceived), W - 86, y + 68);
+  ctx.font = 'bold 40px "Outfit", -apple-system, sans-serif';
+  ctx.fillText(inr(payment.amountReceived), W - 86, y + 68);
   ctx.textAlign = 'left';
 
-  // Remaining Due Box
-  const remDue = bill ? bill.balanceDue : (payment.balanceAfterPayment ?? 0);
-  y += 140;
-  ctx.fillStyle = remDue > 0 ? '#FEECEB' : '#F2F5FA';
-  drawRoundedRect(ctx, 56, y, W - 112, 84, 18);
+  y += 136;
+  ctx.fillStyle = remDue > 0 ? '#FEECEB' : '#E6F5EC';
+  drawRoundedRect(ctx, 56, y, W - 112, 82, 18);
   ctx.fill();
 
-  ctx.fillStyle = remDue > 0 ? '#D92D20' : '#137947';
-  ctx.font = 'bold 23px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('REMAINING OUTSTANDING DUE', 86, y + 51);
+  ctx.fillStyle = remDue > 0 ? '#D73431' : '#2C965D';
+  ctx.font = 'bold 22px "DM Sans", -apple-system, sans-serif';
+  ctx.fillText('BALANCE DUE', 86, y + 49);
   ctx.textAlign = 'right';
-  ctx.font = 'bold 30px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText(formatINR(remDue), W - 86, y + 53);
+  ctx.font = 'bold 28px "Outfit", -apple-system, sans-serif';
+  ctx.fillText(inr(remDue), W - 86, y + 51);
   ctx.textAlign = 'left';
 
   if (payment.notes) {
-    y += 116;
-    ctx.fillStyle = '#68707D';
-    ctx.font = '500 19px -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillText(`Note: ${String(payment.notes).slice(0, 68)}`, 56, y);
+    y += 110;
+    ctx.fillStyle = '#566768';
+    ctx.font = '500 19px "DM Sans", -apple-system, sans-serif';
+    ctx.fillText(`Note: ${String(payment.notes).slice(0, 70)}`, 56, y);
   }
 
-  // Footer
-  ctx.fillStyle = '#68707D';
-  ctx.font = '500 18px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillStyle = '#566768';
+  ctx.font = '500 18px "DM Sans", -apple-system, sans-serif';
   ctx.textAlign = 'center';
-  const footerLine = [
-    settings?.landlordName || 'RentBook',
-    settings?.upiId ? `UPI: ${settings.upiId}` : '',
-    'Thank you for your payment'
-  ].filter(Boolean).join(' • ');
-  ctx.fillText(footerLine, W / 2, H - 44);
+  ctx.fillText('Computer generated receipt.', W / 2, H - 44);
   ctx.textAlign = 'left';
 
   return canvas;
 }
 
-/**
- * Pure-JS valid single-page A4 PDF builder embedding the crisp JPEG receipt image.
- * Supports ₹ rupee symbol natively via Canvas rendering and works 100% offline.
- */
 export function canvasToPdfBlob(canvas) {
   const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.92);
   const base64 = jpegDataUrl.split(',')[1];
@@ -255,9 +219,9 @@ export function canvasToPdfBlob(canvas) {
     jpegBytes[i] = binStr.charCodeAt(i);
   }
 
-  const pageW = 595.28; // A4 width in pt
-  const pageH = 841.89; // A4 height in pt
-  const margin = 28;
+  const pageW = 419.53; // A5 pt
+  const pageH = 595.28;
+  const margin = 18;
   const maxW = pageW - margin * 2;
   const maxH = pageH - margin * 2;
   const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
@@ -344,31 +308,32 @@ export function copyToClipboard(text) {
   return ok;
 }
 
-export async function shareReceiptFileOrText(payment, bill, bldg, room, tenant, settings) {
-  const text = buildReceiptText(payment, bill, bldg, room, tenant, settings);
-  const canvas = renderReceiptCanvas(payment, bill, bldg, room, tenant, settings);
+export async function shareReceiptFileOrText(payment, bill, bldg, room, tenant, settings, paidUpTo = null) {
+  const text = buildReceiptText(payment, bill, bldg, room, tenant, paidUpTo);
+  const canvas = renderReceiptCanvas(payment, bill, bldg, room, tenant, settings, paidUpTo);
 
   if (navigator.share) {
     try {
       const pdfBlob = canvasToPdfBlob(canvas);
-      const pdfFile = new File([pdfBlob], `Receipt-${payment.receiptNo}.pdf`, { type: 'application/pdf' });
+      const pdfFile = new File([pdfBlob], `receipt-${payment.receiptNo}.pdf`, { type: 'application/pdf' });
       if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-        await navigator.share({ title: `Receipt ${payment.receiptNo}`, text, files: [pdfFile] });
+        await navigator.share({ title: 'Payment receipt', text, files: [pdfFile] });
         return 'shared';
       }
-
-      const pngBlob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
-      const pngFile = pngBlob ? new File([pngBlob], `Receipt-${payment.receiptNo}.png`, { type: 'image/png' }) : null;
-      if (pngFile && navigator.canShare && navigator.canShare({ files: [pngFile] })) {
-        await navigator.share({ title: `Receipt ${payment.receiptNo}`, text, files: [pngFile] });
-        return 'shared';
-      }
-
-      await navigator.share({ title: `Receipt ${payment.receiptNo}`, text });
+      await navigator.share({ title: 'Payment receipt', text });
       return 'shared';
     } catch (err) {
       if (err && err.name === 'AbortError') return 'cancelled';
     }
+  }
+
+  const digits = String(tenant?.contactNumber || '').replace(/\D/g, '');
+  const wa = digits.length === 10 ? '91' + digits : digits;
+  if (wa) {
+    window.open(`https://wa.me/${wa}?text=${encodeURIComponent(text)}`, '_blank', 'noreferrer');
+    const pdfBlob = canvasToPdfBlob(canvas);
+    triggerBlobDownload(pdfBlob, `receipt-${payment.receiptNo}.pdf`);
+    return 'whatsapp';
   }
 
   copyToClipboard(text);
