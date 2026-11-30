@@ -87,6 +87,7 @@ import {
 } from './ui.js';
 
 const SeedKey = 'rentbook_seeded_v2';
+const LovableSeedKey = 'rb_lovable_seed_v1';
 
 const state = {
   dataset: emptyDataset(),
@@ -221,16 +222,21 @@ async function bootstrap() {
   const invite = consumeInviteQueryParams();
   let ds = await loadLocalDataset();
 
+  const isLegacyDummyOnly =
+    !localStorage.getItem(LovableSeedKey) &&
+    ds.buildings.length === 2 &&
+    ds.buildings.every((b) => b.name === 'Sunrise Residency' || b.name === 'Green View Annex') &&
+    ds.tenants.length <= 2 &&
+    ds.tenants.every((t) => t.fullName === 'Rahul Sharma' || t.fullName === 'Vikram Patel');
+
   if (
-    !ds.buildings.length &&
-    !ds.rooms.length &&
-    !ds.tenants.length &&
-    !localStorage.getItem(SeedKey) &&
+    ((!ds.buildings.length && !ds.rooms.length && !ds.tenants.length && !localStorage.getItem(SeedKey)) || isLegacyDummyOnly) &&
     !invite.joined
   ) {
     ds = createSampleDataset();
     await saveLocalDataset(ds);
     localStorage.setItem(SeedKey, '1');
+    localStorage.setItem(LovableSeedKey, '1');
   }
 
   state.dataset = ds;
@@ -957,8 +963,9 @@ function openRoomHistoryModal(room, buildingName) {
                         <tr>
                           <th>Light bill</th>
                           <th>Rent</th>
-                          <th>Due</th>
+                          <th>Last due</th>
                           <th>Paid amount (with date)</th>
+                          <th>Current due</th>
                           <th>Month</th>
                         </tr>
                       </thead>
@@ -970,11 +977,12 @@ function openRoomHistoryModal(room, buildingName) {
                               ${esc(inr(entry.rent))}
                               ${entry.maintenance > 0 ? `<span style="display:block; font-size:11.5px; color:var(--muted-foreground);">Maintenance ${esc(inr(entry.maintenance))}</span>` : ''}
                             </td>
-                            <td class="tabular-nums" style="color:var(--destructive); font-weight:500;">${esc(inr(entry.due))}</td>
+                            <td class="tabular-nums" style="color:var(--destructive); font-weight:500;">${esc(inr(entry.lastDue ?? 0))}</td>
                             <td>
                               <div class="tabular-nums" style="font-weight:500;">${esc(inr(entry.paid))}</div>
                               ${entry.payments.map((p) => `<div style="margin-top:3px; font-size:11.5px; color:var(--muted-foreground); white-space:nowrap;">${esc(inr(p.amountReceived))} · ${esc(dateLabel(p.paymentDate))}</div>`).join('')}
                             </td>
+                            <td class="tabular-nums" style="color:var(--destructive); font-weight:500;">${esc(inr(entry.runningDue ?? entry.due))}</td>
                             <td style="white-space:nowrap;">${esc(monthLabel(entry.month))}</td>
                           </tr>
                         `).join('')}
@@ -2749,7 +2757,7 @@ function openAccountSyncModal() {
         <div class="form-grid-2">
           <button type="button" id="export-json-btn" class="btn btn-outline btn-sm">Export JSON</button>
           <button type="button" id="import-json-btn" class="btn btn-outline btn-sm">Import JSON</button>
-          <button type="button" id="load-sample-btn" class="btn btn-outline btn-sm">Load Sample Data</button>
+          <button type="button" id="load-sample-btn" class="btn btn-outline btn-sm">Load Lovable Data</button>
           <button type="button" id="clear-data-btn" class="btn btn-ghost btn-sm" style="color:var(--destructive);">Clear Local Data</button>
         </div>
         <input id="import-file-input" type="file" accept="application/json" class="hidden">
@@ -2841,8 +2849,9 @@ function openAccountSyncModal() {
   document.getElementById('load-sample-btn')?.addEventListener('click', async () => {
     state.dataset = createSampleDataset();
     localStorage.setItem(SeedKey, '1');
+    localStorage.setItem(LovableSeedKey, '1');
     closeModal();
-    showToast('Loaded sample data');
+    showToast('Loaded Yadav Palace data from Lovable');
     render();
     await persistAndSync();
   });
@@ -2855,6 +2864,7 @@ function openAccountSyncModal() {
       onConfirm: async () => {
         state.dataset = emptyDataset();
         localStorage.setItem(SeedKey, '1');
+        localStorage.setItem(LovableSeedKey, '1');
         closeModal();
         showToast('Local data cleared');
         navigate('buildings');

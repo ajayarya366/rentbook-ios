@@ -176,7 +176,7 @@ export function roomHistory(bookings, roomId) {
     .filter((b) => b.roomId === roomId)
     .sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
   const responsible = roomBookings(stays);
-  return responsible.map((booking, index) => {
+  const mapped = responsible.map((booking, index) => {
     const next = responsible[index + 1];
     const end = booking.moveOutDate || next?.startDate || '9999-12-31';
     const residents = stays.filter(
@@ -187,6 +187,12 @@ export function roomHistory(bookings, roomId) {
         (!next || Number(stay.createdAt || 0) < Number(next.createdAt || 0))
     );
     return { booking, residents };
+  });
+  return mapped.sort((a, b) => {
+    const aCur = a.booking.status === 'Active' ? 0 : 1;
+    const bCur = b.booking.status === 'Active' ? 0 : 1;
+    if (aCur !== bCur) return aCur - bCur;
+    return Number(b.booking.createdAt || 0) - Number(a.booking.createdAt || 0);
   });
 }
 
@@ -205,6 +211,7 @@ export function roomLedger(roomId, bills, payments, bookingId = '') {
       total: 0,
       paid: 0,
       due: 0,
+      lastDue: 0,
       runningDue: 0,
       bills: [],
       payments: []
@@ -227,8 +234,9 @@ export function roomLedger(roomId, bills, payments, bookingId = '') {
       entry.payments = (payments || [])
         .filter((p) => ids.has(p.billId))
         .sort((a, b) => (a.paymentDate || '').localeCompare(b.paymentDate || '') || Number(a.createdAt || 0) - Number(b.createdAt || 0));
-      runningDue = round2(runningDue + entry.due);
-      return { ...entry, runningDue };
+      const lastDue = runningDue;
+      runningDue = round2(lastDue + entry.due);
+      return { ...entry, lastDue, runningDue };
     });
 }
 

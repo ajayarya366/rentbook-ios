@@ -11,6 +11,7 @@ import {
   paymentStatus,
   round2
 } from './billing.js';
+import { createLovableDataset } from './lovable-seed.js';
 
 const DB_NAME = 'rentbook_ios_v1';
 const DB_VERSION = 1;
@@ -414,61 +415,5 @@ export function syncRoomChargesToOpenBills(dataset, roomId, actor = 'Owner (User
 }
 
 export function createSampleDataset() {
-  const now = Date.now();
-  const b1 = genId('bld');
-  const b2 = genId('bld');
-  const r1 = genId('rm');
-  const r2 = genId('rm');
-  const r3 = genId('rm');
-  const r4 = genId('rm');
-  const t1 = genId('ten');
-  const t2 = genId('ten');
-  const bk1 = genId('bk');
-  const bill1 = genId('bil');
-  const pay1 = genId('pay');
-
-  const d = new Date();
-  const monthIdx = d.getMonth();
-  const year = d.getFullYear();
-  const monthKey = `${year}-${String(monthIdx + 1).padStart(2, '0')}`;
-  const todayStr = `${monthKey}-${String(d.getDate()).padStart(2, '0')}`;
-
-  const rent = 1800;
-  const elec = 800;
-  const meterFee = 300;
-  const total = round2(rent + elec + meterFee);
-
-  return {
-    buildings: [
-      { id: b1, name: 'Sunrise Residency', address: 'MG Road, Sector 4', defaultElecRate: 8, defaultMaintenance: 0, createdBy: 'Owner (User 1)', createdAt: now, updatedAt: now, deletedAt: '' },
-      { id: b2, name: 'Green View Annex', address: 'Station Road', defaultElecRate: 8, defaultMaintenance: 0, createdBy: 'Owner (User 1)', createdAt: now, updatedAt: now, deletedAt: '' }
-    ],
-    rooms: [
-      { id: r1, buildingId: b1, roomNumber: '02', rent: 1800, advanceDeposit: 5000, electricityRate: 8, meterCharge: 300, type: 'Single', status: 'Occupied', lastMeterReading: 100, createdAt: now, updatedAt: now, deletedAt: '' },
-      { id: r2, buildingId: b1, roomNumber: '03', rent: 2200, advanceDeposit: 5000, electricityRate: 8, meterCharge: 200, type: 'Double', status: 'Available', lastMeterReading: 0, createdAt: now, updatedAt: now, deletedAt: '' },
-      { id: r3, buildingId: b1, roomNumber: '04', rent: 2500, advanceDeposit: 5000, electricityRate: 8, meterCharge: 200, type: 'Single', status: 'Available', lastMeterReading: 0, createdAt: now, updatedAt: now, deletedAt: '' },
-      { id: r4, buildingId: b2, roomNumber: 'G1', rent: 6000, advanceDeposit: 10000, electricityRate: 10, meterCharge: 0, type: 'Shop', status: 'Available', lastMeterReading: 0, createdAt: now, updatedAt: now, deletedAt: '' }
-    ],
-    tenants: [
-      { id: t1, buildingId: b1, fullName: 'Rahul Sharma', contactNumber: '9876543210', job: 'Shopkeeper', aadhaarNumber: '', photoDataUrl: '', aadhaarImgDataUrl: '', aadhaarBackDataUrl: '', createdBy: 'Owner (User 1)', createdAt: now, updatedAt: now, deletedAt: '' },
-      { id: t2, buildingId: '', fullName: 'Vikram Patel', contactNumber: '9825011223', job: 'Technician', aadhaarNumber: '', photoDataUrl: '', aadhaarImgDataUrl: '', aadhaarBackDataUrl: '', createdBy: 'Owner (User 1)', createdAt: now - 1000, updatedAt: now - 1000, deletedAt: '' }
-    ],
-    bookings: [
-      { id: bk1, buildingId: b1, roomId: r1, tenantId: t1, startDate: `${monthKey}-01`, advanceDeposit: 5000, tenantRole: 'primary', electricityMode: 'meter', fixedElectricityAmount: 0, prorateFirstMonth: true, refName: '', refContact: '', notes: '', status: 'Active', moveOutDate: '', vacateNotes: '', createdBy: 'Owner (User 1)', vacatedBy: '', createdAt: now, updatedAt: now, deletedAt: '' }
-    ],
-    meterReadings: [
-      { id: genId('mr'), buildingId: b1, roomId: r1, monthKey, readingDate: todayStr, prevReading: 0, currReading: 100, unitsUsed: 100, savedBy: 'Owner (User 1)', createdAt: now, updatedAt: now, deletedAt: '' }
-    ],
-    bills: [
-      { id: bill1, buildingId: b1, roomId: r1, bookingId: bk1, tenantId: t1, month: monthIdx, year, rentAmount: rent, prevMeter: 0, currMeter: 100, unitsConsumed: 100, ratePerUnit: 8, elecCharge: elec, fixedElectricityAmount: null, maintenanceCharge: 0, meterCharge: meterFee, discount: 0, totalPayable: total, amountPaid: 2500, balanceDue: 400, status: 'Partial', createdBy: 'Owner (User 1)', updatedBy: 'Owner (User 1)', createdAt: now, updatedAt: now, deletedAt: '' }
-    ],
-    payments: [
-      { id: pay1, receiptNo: '1001', billId: bill1, buildingId: b1, roomId: r1, tenantId: t1, amountReceived: 2500, paymentDate: todayStr, paymentMethod: 'Cash', notes: '', recordedBy: 'Owner (User 1)', balanceAfterPayment: 400, totalPaidAfterPayment: 2500, createdAt: now, updatedAt: now, deletedAt: '' }
-    ],
-    settings: {
-      ...defaultSettings(),
-      nextReceiptSeq: 1002,
-      updatedAt: now
-    }
-  };
+  return createLovableDataset();
 }
