@@ -7,6 +7,6 @@
  * without ever seeing setup instructions.
  */
 window.RENTBOOK_CONFIG = {
-  googleClientId: '',
+  googleClientId: '654887542380-m3hm9hu33pfm33ios1qqoqhbgjpg82nq.apps.googleusercontent.com',
   defaultSpreadsheetId: ''
 };
