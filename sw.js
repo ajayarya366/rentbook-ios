@@ -1,5 +1,5 @@
 /* RentBook iOS Service Worker — Offline-First App Shell */
-const CACHE_NAME = 'rb-shell-v13';
+const CACHE_NAME = 'rb-shell-v14';
 const SHELL_ASSETS = [
   './',
   './index.html',

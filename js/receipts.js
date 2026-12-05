@@ -52,10 +52,10 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings,
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, W, H);
 
-  // Royal Sapphire Blue Gradient Header
+  // Deep Dark Blue Gradient Header
   const grad = ctx.createLinearGradient(0, 0, W, 200);
-  grad.addColorStop(0, '#1E3A8A');
-  grad.addColorStop(1, '#2563EB');
+  grad.addColorStop(0, '#091B3E');
+  grad.addColorStop(1, '#1B438F');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, 205);
 
@@ -86,18 +86,18 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings,
   ctx.textAlign = 'left';
 
   let y = 240;
-  ctx.fillStyle = '#F4F7FB';
+  ctx.fillStyle = '#F3F6FA';
   drawRoundedRect(ctx, 56, y, W - 112, 172, 20);
   ctx.fill();
-  ctx.strokeStyle = '#DCE5F2';
+  ctx.strokeStyle = '#D6E0EE';
   ctx.lineWidth = 2;
   ctx.stroke();
 
   const drawPair = (label, val, x, yy) => {
-    ctx.fillStyle = '#52657D';
+    ctx.fillStyle = '#4D607D';
     ctx.font = 'bold 17px "DM Sans", -apple-system, sans-serif';
     ctx.fillText(label.toUpperCase(), x, yy);
-    ctx.fillStyle = '#0F172A';
+    ctx.fillStyle = '#09162E';
     ctx.font = 'bold 24px "Outfit", -apple-system, sans-serif';
     ctx.fillText(String(val).slice(0, 32), x, yy + 32);
   };
@@ -108,7 +108,7 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings,
   drawPair('Bill month', bill ? `${MONTHS[bill.month]} ${bill.year}${bill.finalBillThrough ? ` · Till ${formatDate(bill.finalBillThrough)}` : ''}` : '—', 480, y + 116);
 
   y = 468;
-  ctx.fillStyle = '#52657D';
+  ctx.fillStyle = '#4D607D';
   ctx.font = 'bold 20px "DM Sans", -apple-system, sans-serif';
   ctx.fillText('BILL BREAKDOWN', 56, y);
   ctx.textAlign = 'right';
@@ -116,7 +116,7 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings,
   ctx.textAlign = 'left';
 
   y += 20;
-  ctx.strokeStyle = '#DCE5F2';
+  ctx.strokeStyle = '#D6E0EE';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(56, y);
@@ -125,7 +125,7 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings,
 
   const drawRow = (left, right, sub = '', bold = false) => {
     y += 48;
-    ctx.fillStyle = '#0F172A';
+    ctx.fillStyle = '#09162E';
     ctx.font = `${bold ? 'bold' : '500'} 23px "DM Sans", -apple-system, sans-serif`;
     ctx.fillText(left, 56, y);
     ctx.textAlign = 'right';
@@ -134,7 +134,7 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings,
     ctx.textAlign = 'left';
     if (sub) {
       y += 26;
-      ctx.fillStyle = '#52657D';
+      ctx.fillStyle = '#4D607D';
       ctx.font = '500 18px "DM Sans", -apple-system, sans-serif';
       ctx.fillText(sub, 56, y);
     }
@@ -156,7 +156,7 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings,
       drawRow('Discount', `- ${inr(bill.discount)}`);
     }
     y += 22;
-    ctx.strokeStyle = '#DCE5F2';
+    ctx.strokeStyle = '#D6E0EE';
     ctx.beginPath();
     ctx.moveTo(56, y);
     ctx.lineTo(W - 56, y);
@@ -168,11 +168,11 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings,
   const remDue = bill ? outstanding(bill.totalPayable, paidSoFar) : (payment.balanceAfterPayment ?? 0);
 
   y += 38;
-  ctx.fillStyle = '#DBEAFE';
+  ctx.fillStyle = '#DCE7FA';
   drawRoundedRect(ctx, 56, y, W - 112, 114, 20);
   ctx.fill();
 
-  ctx.fillStyle = '#1E3A8A';
+  ctx.fillStyle = '#0B224D';
   ctx.font = 'bold 21px "DM Sans", -apple-system, sans-serif';
   ctx.fillText(`AMOUNT RECEIVED (${payment.method || payment.paymentMethod})`, 86, y + 46);
   ctx.font = '500 19px "DM Sans", -apple-system, sans-serif';

@@ -7,21 +7,21 @@
   --font-sans: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: "Outfit", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 
-  /* Royal Sapphire Blue + Crisp Cool Slate Tokens */
-  --background: #F4F7FB;
-  --foreground: #0F172A;
+  /* Midnight Dark Blue + Crisp Slate Tokens */
+  --background: #F3F6FA;
+  --foreground: #09162E;
   --card: #FFFFFF;
-  --card-foreground: #0F172A;
-  --primary: #1D4ED8;
-  --primary-strong: #1E40AF;
-  --primary-bright: #2563EB;
+  --card-foreground: #09162E;
+  --primary: #12326B;
+  --primary-strong: #0A1E46;
+  --primary-bright: #1B438F;
   --primary-foreground: #FFFFFF;
-  --secondary: #DBEAFE;
-  --secondary-foreground: #1E3A8A;
-  --soft-blue: #EFF6FF;
-  --soft-blue-border: #BFDBFE;
-  --muted: #EBF1F8;
-  --muted-foreground: #52657D;
+  --secondary: #DCE7FA;
+  --secondary-foreground: #0B224D;
+  --soft-blue: #EEF4FF;
+  --soft-blue-border: #BBD0F5;
+  --muted: #E8EEF7;
+  --muted-foreground: #4D607D;
   --accent: #F59E0B;
   --accent-foreground: #451A03;
   --success: #16A34A;
@@ -29,24 +29,24 @@
   --warning: #D97706;
   --destructive: #DC2626;
   --destructive-foreground: #FFFFFF;
-  --border: #DCE5F2;
+  --border: #D6E0EE;
 
-  --gradient-hero: linear-gradient(135deg, #1E3A8A 0%, #1D4ED8 52%, #2563EB 100%);
-  --gradient-primary: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
-  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.05), 0 10px 26px -12px rgba(29, 78, 216, 0.14);
-  --shadow-primary: 0 6px 16px -4px rgba(29, 78, 216, 0.34);
+  --gradient-hero: linear-gradient(135deg, #091B3E 0%, #12326B 52%, #1B438F 100%);
+  --gradient-primary: linear-gradient(135deg, #173B7E 0%, #0E295B 100%);
+  --shadow-card: 0 1px 3px rgba(9, 22, 46, 0.06), 0 10px 26px -12px rgba(18, 50, 107, 0.16);
+  --shadow-primary: 0 6px 16px -4px rgba(18, 50, 107, 0.36);
 
   /* Aliases used in modals / receipts */
   --ink: var(--foreground);
-  --ink-soft: #334155;
+  --ink-soft: #253754;
   --red-ink: var(--destructive);
   --red-bg: rgba(220, 38, 38, 0.10);
   --green-bg: rgba(22, 163, 74, 0.13);
   --green-ink: #15803D;
   --amber-bg: rgba(245, 158, 11, 0.18);
   --amber-ink: #92400E;
-  --blue-bg: #DBEAFE;
-  --blue-ink: #1E3A8A;
+  --blue-bg: #DCE7FA;
+  --blue-ink: #0B224D;
   --emerald: var(--primary);
   --mint: var(--secondary);
 
@@ -65,7 +65,7 @@ html, body {
   margin: 0;
   padding: 0;
   background-color: var(--background);
-  background-image: radial-gradient(ellipse 85% 45% at 50% -8%, rgba(37, 99, 235, 0.08), transparent 70%);
+  background-image: radial-gradient(ellipse 85% 45% at 50% -8%, rgba(18, 50, 107, 0.08), transparent 70%);
   background-repeat: no-repeat;
   color: var(--foreground);
   font-family: var(--font-sans);
@@ -152,7 +152,7 @@ button {
   font-family: var(--font-display);
   font-weight: 800;
   font-size: 17px;
-  box-shadow: 0 4px 12px -2px rgba(29, 78, 216, 0.35);
+  box-shadow: 0 4px 12px -2px rgba(18, 50, 107, 0.36);
 }
 
 .brand-name {
@@ -321,8 +321,8 @@ button {
 
 .building-hero-card {
   margin-bottom: 18px;
-  border-color: #C7D9F8;
-  background: linear-gradient(180deg, #FFFFFF 0%, #F8FBFF 100%);
+  border-color: #BBD0F5;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F4F8FF 100%);
 }
 
 .building-stat-pills {
@@ -365,9 +365,9 @@ button {
 }
 
 .building-row-card:hover {
-  border-color: #93C5FD;
+  border-color: #7FA5E6;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06), 0 14px 28px -12px rgba(29, 78, 216, 0.22);
+  box-shadow: 0 4px 12px rgba(9, 22, 46, 0.06), 0 14px 28px -12px rgba(18, 50, 107, 0.24);
 }
 
 .building-row-card:active {
@@ -389,8 +389,8 @@ button {
   width: 46px;
   height: 46px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #DBEAFE 0%, #EFF6FF 100%);
-  border: 1px solid #BFDBFE;
+  background: linear-gradient(135deg, #DCE7FA 0%, #EEF4FF 100%);
+  border: 1px solid #BBD0F5;
   color: var(--primary);
   display: grid;
   place-items: center;
@@ -453,8 +453,8 @@ button {
 }
 
 .room-box:hover {
-  border-color: #60A5FA;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+  border-color: #4D77BD;
+  box-shadow: 0 0 0 2px rgba(18, 50, 107, 0.20);
 }
 
 .room-box:active {
@@ -465,11 +465,11 @@ button {
   background: var(--gradient-primary);
   border-color: var(--primary);
   color: #FFFFFF;
-  box-shadow: 0 5px 14px -4px rgba(29, 78, 216, 0.36);
+  box-shadow: 0 5px 14px -4px rgba(18, 50, 107, 0.38);
 }
 
 .room-box.is-occupied:hover {
-  box-shadow: 0 7px 18px -4px rgba(29, 78, 216, 0.48), 0 0 0 2px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 7px 18px -4px rgba(18, 50, 107, 0.48), 0 0 0 2px rgba(18, 50, 107, 0.26);
 }
 
 /* ==================== TENANT CARD ==================== */
@@ -485,7 +485,7 @@ button {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .tenant-card:hover {
-  border-color: #93C5FD;
+  border-color: #7FA5E6;
 }
 
 .tenant-card-btn {
@@ -505,8 +505,8 @@ button {
   width: 48px;
   height: 48px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #DBEAFE 0%, #EFF6FF 100%);
-  border: 1.5px solid #BFDBFE;
+  background: linear-gradient(135deg, #DCE7FA 0%, #EEF4FF 100%);
+  border: 1.5px solid #BBD0F5;
   color: var(--primary);
   display: grid;
   place-items: center;
@@ -636,7 +636,7 @@ button {
 }
 .btn-soft-primary:hover {
   background: var(--secondary);
-  border-color: #93C5FD;
+  border-color: #7FA5E6;
 }
 
 .btn-outline {
@@ -783,7 +783,7 @@ button {
 
 .input:focus, .select:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+  box-shadow: 0 0 0 3px rgba(18, 50, 107, 0.16);
 }
 
 .input[readonly], .input:disabled, .select:disabled {
@@ -820,7 +820,7 @@ button {
 }
 
 .summary-total {
-  border-top: 1px solid rgba(29, 78, 216, 0.18);
+  border-top: 1px solid rgba(18, 50, 107, 0.18);
   padding-top: 6px;
   margin-top: 2px;
   font-size: 15px;
