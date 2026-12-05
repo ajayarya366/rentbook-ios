@@ -618,11 +618,6 @@ button {
   color: #FDE68A;
 }
 
-.bill-hero .status-badge {
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
-}
-
 /* ==================== BUTTONS, BADGES & SEGMENTED TABS ==================== */
 .btn {
   display: inline-flex;
@@ -745,6 +740,11 @@ button {
 .status-badge.is-amber { background: var(--amber-bg); color: var(--amber-ink); }
 .status-badge.is-blue { background: var(--blue-bg); color: var(--blue-ink); }
 .status-badge.is-muted { background: var(--muted); color: var(--muted-foreground); }
+.bill-hero .status-badge,
+.bill-hero .status-badge[class*="is-"] {
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+}
 
 .seg-tabs {
   display: inline-flex;
