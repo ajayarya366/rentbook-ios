@@ -385,21 +385,6 @@ button {
   flex-shrink: 0;
 }
 
-.occupancy-bar {
-  height: 4px;
-  width: 100%;
-  border-radius: 999px;
-  background: var(--muted);
-  margin-top: 7px;
-  overflow: hidden;
-}
-
-.occupancy-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--gradient-primary);
-}
-
 .icon-tile {
   width: 46px;
   height: 46px;

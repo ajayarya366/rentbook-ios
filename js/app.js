@@ -445,7 +445,6 @@ function renderBuildingsList(main) {
           ${buildings.map((b) => {
             const bRooms = rooms.filter((r) => r.buildingId === b.id);
             const occ = bRooms.filter((r) => r.status === 'Occupied').length;
-            const pct = bRooms.length ? Math.round((occ / bRooms.length) * 100) : 0;
             return `
               <button type="button" class="building-row-card" data-open-bldg="${esc(b.id)}">
                 <div class="icon-tile">${ICONS.building}</div>
@@ -455,7 +454,6 @@ function renderBuildingsList(main) {
                   <div style="font-size:12px; color:var(--muted-foreground); margin-top:3px; font-weight:500;">
                     ${bRooms.length} rooms · ${occ} occupied · ${bRooms.length - occ} available
                   </div>
-                  ${bRooms.length > 0 ? `<div class="occupancy-bar"><div class="occupancy-bar-fill" style="width:${pct}%"></div></div>` : ''}
                 </div>
                 <span class="building-chevron">${ICONS.chevronRight}</span>
               </button>
