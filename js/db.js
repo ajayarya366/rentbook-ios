@@ -29,8 +29,8 @@ export const ROOM_TYPES = ['Single', 'Double', 'Triple', '1 BHK', '2 BHK', 'Shop
 export const PAYMENT_MODES = ['Cash', 'UPI', 'Bank transfer', 'Cheque'];
 
 export const DEFAULT_USERS = [
-  { id: 'u1', name: 'Owner (User 1)', role: 'Admin', color: '#005B57' },
-  { id: 'u2', name: 'Partner (User 2)', role: 'Co-Owner', color: '#2C965D' },
+  { id: 'u1', name: 'Owner (User 1)', role: 'Admin', color: '#1D4ED8' },
+  { id: 'u2', name: 'Partner (User 2)', role: 'Co-Owner', color: '#2563EB' },
   { id: 'u3', name: 'Manager (User 3)', role: 'Caretaker', color: '#B4690E' }
 ];
 

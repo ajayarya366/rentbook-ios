@@ -445,16 +445,19 @@ function renderBuildingsList(main) {
           ${buildings.map((b) => {
             const bRooms = rooms.filter((r) => r.buildingId === b.id);
             const occ = bRooms.filter((r) => r.status === 'Occupied').length;
+            const pct = bRooms.length ? Math.round((occ / bRooms.length) * 100) : 0;
             return `
               <button type="button" class="building-row-card" data-open-bldg="${esc(b.id)}">
                 <div class="icon-tile">${ICONS.building}</div>
                 <div style="flex:1; min-width:0;">
-                  <div style="font-weight:600; font-size:15.5px; color:var(--foreground);">${esc(b.name)}</div>
-                  <div style="font-size:12px; color:var(--muted-foreground); margin-top:2px;">
+                  <div style="font-weight:700; font-size:15.5px; color:var(--foreground); letter-spacing:-0.01em;">${esc(b.name)}</div>
+                  ${b.address ? `<div style="font-size:12px; color:var(--muted-foreground); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(b.address)}</div>` : ''}
+                  <div style="font-size:12px; color:var(--muted-foreground); margin-top:3px; font-weight:500;">
                     ${bRooms.length} rooms · ${occ} occupied · ${bRooms.length - occ} available
                   </div>
+                  ${bRooms.length > 0 ? `<div class="occupancy-bar"><div class="occupancy-bar-fill" style="width:${pct}%"></div></div>` : ''}
                 </div>
-                <span style="color:var(--muted-foreground); display:grid; place-items:center;">${ICONS.chevronRight}</span>
+                <span class="building-chevron">${ICONS.chevronRight}</span>
               </button>
             `;
           }).join('')}
@@ -534,21 +537,38 @@ function renderBuildingDetail(main) {
   state.selectedBuildingId = b.id;
 
   const bRooms = rooms.filter((r) => r.buildingId === b.id);
+  const occCount = bRooms.filter((r) => r.status === 'Occupied').length;
+  const availCount = Math.max(0, bRooms.length - occCount);
 
   main.innerHTML = `
     <button type="button" id="back-buildings-btn" class="back-link">${ICONS.arrowLeft} All buildings</button>
-    ${renderPageHeader(
-      b.name,
-      b.address || '',
-      `<div style="display:flex; gap:6px;">
-        <button type="button" id="edit-bldg-btn" class="btn-icon" aria-label="Edit building">${ICONS.edit}</button>
-        <button type="button" id="del-bldg-btn" class="btn-icon" style="color:var(--destructive);" aria-label="Delete ${esc(b.name)}">${ICONS.trash}</button>
-      </div>`
-    )}
+    <div class="card card-pad building-hero-card">
+      <div class="page-header" style="margin-bottom:10px;">
+        <div style="display:flex; align-items:flex-start; gap:12px; min-width:0;">
+          <div class="icon-tile">${ICONS.building}</div>
+          <div style="min-width:0;">
+            <h1 class="page-title">${esc(b.name)}</h1>
+            ${b.address ? `<p class="page-sub">${esc(b.address)}</p>` : ''}
+          </div>
+        </div>
+        <div style="display:flex; gap:6px; flex-shrink:0;">
+          <button type="button" id="edit-bldg-btn" class="btn-icon" aria-label="Edit building">${ICONS.edit}</button>
+          <button type="button" id="del-bldg-btn" class="btn-icon" style="color:var(--destructive);" aria-label="Delete ${esc(b.name)}">${ICONS.trash}</button>
+        </div>
+      </div>
+      <div class="building-stat-pills">
+        <span class="status-badge is-muted">${bRooms.length} rooms</span>
+        <span class="status-badge is-blue">${occCount} occupied</span>
+        <span class="status-badge is-muted">${availCount} available</span>
+      </div>
+    </div>
 
     <div class="section-header-row">
       <h2 class="section-heading">Rooms</h2>
-      <button type="button" id="add-room-btn" class="btn btn-primary btn-sm">${ICONS.plus} Add room</button>
+      <div class="section-header-actions">
+        <button type="button" id="open-meter-readings-btn" class="btn btn-soft-primary btn-sm">${ICONS.gauge} Meter readings</button>
+        <button type="button" id="add-room-btn" class="btn btn-primary btn-sm">${ICONS.plus} Add room</button>
+      </div>
     </div>
 
     ${bRooms.length === 0
@@ -570,10 +590,6 @@ function renderBuildingDetail(main) {
         </div>
       `
     }
-
-    <div style="margin-top:20px;">
-      <button type="button" id="open-meter-readings-btn" class="btn btn-primary">${ICONS.gauge} Meter readings</button>
-    </div>
   `;
 
   document.getElementById('back-buildings-btn')?.addEventListener('click', () => navigate('buildings'));
