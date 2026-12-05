@@ -18,7 +18,9 @@ export function formatDate(isoStr) {
 }
 
 export function buildReceiptText(payment, bill, bldg, room, tenant, paidUpTo = null) {
-  const monthLabel = bill ? `${MONTHS[bill.month]} ${bill.year}` : '—';
+  const monthLabel = bill
+    ? `${MONTHS[bill.month]} ${bill.year}${bill.finalBillThrough ? ` (Final · Till ${formatDate(bill.finalBillThrough)})` : ''}`
+    : '—';
   const totalPaid = paidUpTo !== null ? paidUpTo : (bill ? bill.amountPaid : payment.totalPaidAfterPayment);
   const remDue = bill ? outstanding(bill.totalPayable, totalPaid) : (payment.balanceAfterPayment ?? 0);
   const receiptNum = String(payment.receiptNo || '').startsWith('#') ? payment.receiptNo : `#${payment.receiptNo}`;
@@ -103,7 +105,7 @@ export function renderReceiptCanvas(payment, bill, bldg, room, tenant, settings,
   drawPair('Tenant', tenant?.fullName || 'Tenant', 86, y + 44);
   drawPair('Contact', tenant?.contactNumber || '—', 480, y + 44);
   drawPair('Room', `Room ${room?.roomNumber || '—'}${room?.type ? ` (${room.type})` : ''}`, 86, y + 116);
-  drawPair('Bill month', bill ? `${MONTHS[bill.month]} ${bill.year}` : '—', 480, y + 116);
+  drawPair('Bill month', bill ? `${MONTHS[bill.month]} ${bill.year}${bill.finalBillThrough ? ` · Till ${formatDate(bill.finalBillThrough)}` : ''}` : '—', 480, y + 116);
 
   y = 468;
   ctx.fillStyle = '#566768';

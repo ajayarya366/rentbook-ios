@@ -9,7 +9,9 @@ import {
   calcBill,
   outstanding,
   paymentStatus,
-  round2
+  round2,
+  vacancyBillCharge,
+  vacancyFixedElectricity
 } from './billing.js';
 import { createLovableDataset } from './lovable-seed.js';
 
@@ -52,6 +54,7 @@ export function emptyDataset() {
     rooms: [],
     tenants: [],
     bookings: [],
+    bookingDeposits: [],
     meterReadings: [],
     bills: [],
     payments: [],
@@ -149,6 +152,7 @@ export function normalizeDataset(raw) {
     })),
     tenants: arr(raw.tenants).map((t) => ({
       ...t,
+      alternatePhone: t.alternatePhone || '',
       job: t.job || '',
       photoDataUrl: t.photoDataUrl || '',
       aadhaarImgDataUrl: t.aadhaarImgDataUrl || '',
@@ -162,6 +166,14 @@ export function normalizeDataset(raw) {
       fixedElectricityAmount: num(bk.fixedElectricityAmount),
       prorateFirstMonth: bk.prorateFirstMonth !== false && bk.prorateFirstMonth !== 'false' && bk.prorateFirstMonth !== 0,
       status: bk.status === 'Active' ? 'Active' : 'Ended'
+    })),
+    bookingDeposits: arr(raw.bookingDeposits).map((dp) => ({
+      ...dp,
+      amount: num(dp.amount),
+      paidOn: dp.paidOn || '',
+      createdAt: num(dp.createdAt),
+      updatedAt: num(dp.updatedAt),
+      deletedAt: dp.deletedAt || ''
     })),
     meterReadings: arr(raw.meterReadings).map((m) => ({
       ...m,
@@ -188,7 +200,8 @@ export function normalizeDataset(raw) {
         discount: num(bl.discount),
         totalPayable: num(bl.totalPayable),
         amountPaid: num(bl.amountPaid),
-        balanceDue: num(bl.balanceDue)
+        balanceDue: num(bl.balanceDue),
+        finalBillThrough: bl.finalBillThrough || ''
       };
     }),
     payments: arr(raw.payments).map((p) => ({
@@ -226,7 +239,7 @@ export function mergeDatasets(localRaw, remoteRaw) {
   const remote = normalizeDataset(remoteRaw);
   const merged = emptyDataset();
 
-  const tables = ['buildings', 'rooms', 'tenants', 'bookings', 'meterReadings', 'bills', 'payments'];
+  const tables = ['buildings', 'rooms', 'tenants', 'bookings', 'bookingDeposits', 'meterReadings', 'bills', 'payments'];
   for (const tbl of tables) {
     const map = new Map();
     for (const item of local[tbl]) {
@@ -350,6 +363,7 @@ export function generateDueBillsLocal(dataset, actor = 'Owner (User 1)') {
       amountPaid: 0,
       balanceDue: calc.total,
       status: 'Unpaid',
+      finalBillThrough: '',
       createdBy: actor,
       updatedBy: actor,
       createdAt: now,
@@ -376,7 +390,7 @@ export function syncRoomChargesToOpenBills(dataset, roomId, actor = 'Owner (User
   );
 
   for (const bl of dataset.bills) {
-    if (bl.deletedAt || bl.roomId !== roomId) continue;
+    if (bl.deletedAt || bl.roomId !== roomId || bl.finalBillThrough) continue;
     const bk = activeBkMap.get(bl.bookingId);
     if (!bk) continue;
     // Preserve fully paid bills
@@ -416,4 +430,265 @@ export function syncRoomChargesToOpenBills(dataset, roomId, actor = 'Owner (User
 
 export function createSampleDataset() {
   return createLovableDataset();
+}
+
+export function recordStayPaymentLocal(dataset, { bookingId, amount, discount = 0, paidOn, method = 'Cash', note = '', actor = 'Owner (User 1)' }) {
+  const amt = round2(Number(amount));
+  const disc = round2(Number(discount || 0));
+  if (!Number.isFinite(amt) || amt <= 0) throw new Error('Enter a valid amount');
+  if (!Number.isFinite(disc) || disc < 0) throw new Error('Enter a valid discount');
+  const stay = dataset.bookings.find((b) => !b.deletedAt && b.id === bookingId);
+  if (!stay) throw new Error('Stay not found or unavailable');
+
+  const stayBills = dataset.bills
+    .filter((bl) => !bl.deletedAt && bl.bookingId === bookingId && outstanding(bl.totalPayable, bl.amountPaid) > 0)
+    .sort((a, b) => billMonthKey(a).localeCompare(billMonthKey(b)) || Number(a.createdAt || 0) - Number(b.createdAt || 0));
+
+  const totalDue = round2(stayBills.reduce((s, b) => s + outstanding(b.totalPayable, b.amountPaid), 0));
+  if (totalDue <= 0) throw new Error('This stay has no outstanding dues');
+  if (disc > totalDue) throw new Error('Discount cannot exceed the total due');
+
+  let remainingDiscount = disc;
+  let remainingAmount = amt;
+  let lastBill = null;
+  let receipts = 0;
+  const now = Date.now();
+
+  for (const bill of stayBills) {
+    let due = outstanding(bill.totalPayable, bill.amountPaid);
+    if (remainingDiscount > 0 && due > 0) {
+      const partDisc = round2(Math.min(remainingDiscount, due));
+      bill.discount = round2(Number(bill.discount || 0) + partDisc);
+      bill.totalPayable = Math.max(0, round2(Number(bill.totalPayable || 0) - partDisc));
+      bill.balanceDue = outstanding(bill.totalPayable, bill.amountPaid);
+      bill.status = paymentStatus(bill.totalPayable, bill.amountPaid);
+      bill.updatedBy = actor;
+      bill.updatedAt = now;
+      remainingDiscount = round2(remainingDiscount - partDisc);
+      due = outstanding(bill.totalPayable, bill.amountPaid);
+    }
+    if (remainingAmount > 0 && due > 0) {
+      const partAmt = round2(Math.min(remainingAmount, due));
+      bill.amountPaid = round2(Number(bill.amountPaid || 0) + partAmt);
+      bill.balanceDue = outstanding(bill.totalPayable, bill.amountPaid);
+      bill.status = paymentStatus(bill.totalPayable, bill.amountPaid);
+      bill.updatedBy = actor;
+      bill.updatedAt = now;
+      dataset.payments.unshift({
+        id: genId('pay'),
+        receiptNo: nextNumericReceiptNo(dataset),
+        billId: bill.id,
+        buildingId: bill.buildingId,
+        roomId: bill.roomId,
+        tenantId: bill.tenantId,
+        amountReceived: partAmt,
+        paymentDate: paidOn,
+        paymentMethod: method || 'Cash',
+        notes: note || '',
+        recordedBy: actor,
+        balanceAfterPayment: bill.balanceDue,
+        totalPaidAfterPayment: bill.amountPaid,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: ''
+      });
+      remainingAmount = round2(remainingAmount - partAmt);
+      receipts += 1;
+    }
+    lastBill = bill;
+  }
+
+  if (remainingAmount > 0 && lastBill) {
+    lastBill.amountPaid = round2(Number(lastBill.amountPaid || 0) + remainingAmount);
+    lastBill.balanceDue = outstanding(lastBill.totalPayable, lastBill.amountPaid);
+    lastBill.status = paymentStatus(lastBill.totalPayable, lastBill.amountPaid);
+    lastBill.updatedBy = actor;
+    lastBill.updatedAt = now;
+    dataset.payments.unshift({
+      id: genId('pay'),
+      receiptNo: nextNumericReceiptNo(dataset),
+      billId: lastBill.id,
+      buildingId: lastBill.buildingId,
+      roomId: lastBill.roomId,
+      tenantId: lastBill.tenantId,
+      amountReceived: remainingAmount,
+      paymentDate: paidOn,
+      paymentMethod: method || 'Cash',
+      notes: note || '',
+      recordedBy: actor,
+      balanceAfterPayment: lastBill.balanceDue,
+      totalPaidAfterPayment: lastBill.amountPaid,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: ''
+    });
+    receipts += 1;
+  }
+
+  if (receipts === 0) throw new Error('Payment could not be saved');
+  return receipts;
+}
+
+export function vacateRoomWithFinalBillLocal(dataset, { roomId, period, currentReading, todayIso, actor = 'Owner (User 1)' }) {
+  if (period !== 'today' && period !== 'month_end') throw new Error('Choose a final bill period');
+  const curr = Number(currentReading);
+  if (!Number.isFinite(curr) || curr < 0) throw new Error('Enter a valid current meter reading');
+  const room = dataset.rooms.find((r) => !r.deletedAt && r.id === roomId);
+  if (!room) throw new Error('Room not found or unavailable');
+
+  const activeList = dataset.bookings.filter((b) => !b.deletedAt && b.roomId === roomId && b.status === 'Active');
+  if (activeList.length === 0) throw new Error('No tenants are staying in this room');
+  const primary = activeList.find((b) => b.tenantRole === 'primary');
+
+  const sortedReadings = dataset.meterReadings
+    .filter((m) => !m.deletedAt && m.roomId === roomId)
+    .sort((a, b) => (b.readingDate || b.monthKey || '').localeCompare(a.readingDate || a.monthKey || '') || Number(b.createdAt || 0) - Number(a.createdAt || 0));
+  const lastSaved = sortedReadings.length ? Number(sortedReadings[0].currReading || 0) : 0;
+  if (curr < lastSaved) throw new Error(`Current reading cannot be less than the last saved reading (${lastSaved})`);
+
+  const monthKey = todayIso.slice(0, 7);
+  const year = Number(monthKey.slice(0, 4));
+  const monthZero = Number(monthKey.slice(5, 7)) - 1;
+  const now = Date.now();
+  let billId = null;
+
+  if (primary) {
+    if (primary.startDate && primary.startDate > todayIso) throw new Error('This stay has not started yet');
+    const existing = dataset.bills.find(
+      (bl) => !bl.deletedAt && bl.bookingId === primary.id && bl.year === year && bl.month === monthZero
+    );
+    let previous = 0;
+    if (existing) {
+      previous = Number(existing.prevMeter || 0);
+    } else {
+      const priorMeterBills = dataset.bills
+        .filter((b) => !b.deletedAt && b.roomId === roomId && billMonthKey(b) < monthKey && (b.fixedElectricityAmount === null || b.fixedElectricityAmount === undefined))
+        .sort((a, b) => billMonthKey(b).localeCompare(billMonthKey(a)) || Number(b.createdAt || 0) - Number(a.createdAt || 0));
+      if (priorMeterBills.length) {
+        previous = Number(priorMeterBills[0].currMeter || 0);
+      } else {
+        const priorReading = sortedReadings.find((m) => m.monthKey < monthKey);
+        previous = priorReading ? Number(priorReading.currReading || 0) : 0;
+      }
+    }
+
+    const isFixed = primary.electricityMode === 'fixed';
+    if (!isFixed && curr < previous) {
+      throw new Error(`Current reading cannot be less than the previous bill reading (${previous})`);
+    }
+
+    const rentCharge = vacancyBillCharge(room.rent, primary.startDate, primary.prorateFirstMonth, todayIso, period);
+    const fixedCharge = isFixed
+      ? vacancyFixedElectricity(primary.fixedElectricityAmount, primary.startDate, todayIso, period)
+      : null;
+
+    const bld = dataset.buildings.find((b) => !b.deletedAt && b.id === room.buildingId);
+    const maint = Number(bld?.defaultMaintenance || 0);
+    const rate = fixedCharge ? fixedCharge.amount : Number(room.electricityRate || 0);
+    const meterFee = fixedCharge ? 0 : Number(room.meterCharge || 0);
+    const prevUsed = fixedCharge ? 0 : previous;
+    const currUsed = fixedCharge ? 1 : curr;
+    const existingDisc = Number(existing?.discount || 0);
+
+    const calc = calcBill({
+      rent: rentCharge.amount,
+      prevReading: prevUsed,
+      currReading: currUsed,
+      unitRate: rate,
+      maintenance: maint,
+      meterCharge: meterFee,
+      discount: existingDisc,
+      ...(fixedCharge ? { fixedElectricity: fixedCharge.amount } : {})
+    });
+
+    if (existing && calc.total < Number(existing.amountPaid || 0)) {
+      throw new Error('The final bill would be less than the amount already paid. Review the existing bill before marking this room vacant.');
+    }
+
+    if (existing) {
+      existing.rentAmount = rentCharge.amount;
+      existing.prevMeter = prevUsed;
+      existing.currMeter = currUsed;
+      existing.unitsConsumed = calc.units;
+      existing.ratePerUnit = rate;
+      existing.elecCharge = calc.electricity;
+      existing.fixedElectricityAmount = fixedCharge ? fixedCharge.amount : null;
+      existing.maintenanceCharge = maint;
+      existing.meterCharge = meterFee;
+      existing.totalPayable = calc.total;
+      existing.balanceDue = outstanding(calc.total, existing.amountPaid);
+      existing.status = paymentStatus(calc.total, existing.amountPaid);
+      existing.finalBillThrough = rentCharge.through;
+      existing.updatedBy = actor;
+      existing.updatedAt = now;
+      billId = existing.id;
+    } else {
+      billId = genId('bil');
+      dataset.bills.unshift({
+        id: billId,
+        buildingId: primary.buildingId,
+        roomId: room.id,
+        bookingId: primary.id,
+        tenantId: primary.tenantId,
+        month: monthZero,
+        year,
+        rentAmount: rentCharge.amount,
+        prevMeter: prevUsed,
+        currMeter: currUsed,
+        unitsConsumed: calc.units,
+        ratePerUnit: rate,
+        elecCharge: calc.electricity,
+        fixedElectricityAmount: fixedCharge ? fixedCharge.amount : null,
+        maintenanceCharge: maint,
+        meterCharge: meterFee,
+        discount: 0,
+        totalPayable: calc.total,
+        amountPaid: 0,
+        balanceDue: calc.total,
+        status: calc.total <= 0 ? 'Paid' : 'Unpaid',
+        finalBillThrough: rentCharge.through,
+        createdBy: actor,
+        updatedBy: actor,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: ''
+      });
+    }
+  }
+
+  const existingMr = dataset.meterReadings.find((m) => !m.deletedAt && m.roomId === roomId && m.monthKey === monthKey);
+  const mrPrev = existingMr ? Number(existingMr.prevReading || 0) : lastSaved;
+  if (existingMr) {
+    existingMr.currReading = curr;
+    existingMr.readingDate = todayIso;
+    existingMr.unitsUsed = Math.max(0, round2(curr - mrPrev));
+    existingMr.savedBy = actor;
+    existingMr.updatedAt = now;
+  } else {
+    dataset.meterReadings.unshift({
+      id: genId('mr'),
+      buildingId: room.buildingId,
+      roomId: room.id,
+      monthKey,
+      readingDate: todayIso,
+      prevReading: mrPrev,
+      currReading: curr,
+      unitsUsed: Math.max(0, round2(curr - mrPrev)),
+      savedBy: actor,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: ''
+    });
+  }
+  room.lastMeterReading = curr;
+  room.updatedAt = now;
+
+  for (const bk of activeList) {
+    bk.status = 'Ended';
+    bk.moveOutDate = todayIso;
+    bk.vacatedBy = actor;
+    bk.updatedAt = now;
+  }
+  recalculateRoomStatus(dataset, roomId);
+  return { billId };
 }
