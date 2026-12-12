@@ -426,15 +426,20 @@ export function tenantBills(bills, bookingsById, buildingId) {
   const current = [];
   const past = new Map();
   const isRebooked = (booking) => {
-    if (!booking || booking.status === 'Active' || !booking.moveOutDate) return false;
+    if (!booking || booking.status === 'Active') return false;
     for (const next of bookingsById.values()) {
       if (
         !next.deletedAt &&
         next.roomId === booking.roomId &&
         next.id !== booking.id &&
         next.tenantRole === 'primary' &&
-        Number(next.createdAt || 0) > Number(booking.createdAt || 0) &&
-        next.startDate >= booking.moveOutDate
+        (
+          next.status === 'Active' ||
+          (
+            Number(next.createdAt || 0) > Number(booking.createdAt || 0) &&
+            (!booking.moveOutDate || next.startDate >= booking.moveOutDate)
+          )
+        )
       ) {
         return true;
       }
