@@ -3,10 +3,15 @@
    ========================================================================== */
 
 import {
+  billBalance,
   billMonthKey,
+  billWithinBookingPeriod,
   bookingElectricity,
   bookingRent,
   calcBill,
+  isPrimaryBilling,
+  monthEnded,
+  monthLabel,
   outstanding,
   paymentStatus,
   round2,
@@ -720,4 +725,200 @@ export function vacateRoomWithFinalBillLocal(dataset, { roomId, period, currentR
   }
   recalculateRoomStatus(dataset, roomId);
   return { billId };
+}
+
+export function priorMeterReadingForMonth(readings, roomId, monthKey) {
+  const mk = String(monthKey || '').slice(0, 7);
+  const prevRd = (readings || [])
+    .filter((r) => !r.deletedAt && r.roomId === roomId && String(r.monthKey || '') < mk)
+    .sort((a, b) => String(b.monthKey || '').localeCompare(String(a.monthKey || '')) || Number(b.createdAt || 0) - Number(a.createdAt || 0))[0];
+  return Number(prevRd?.currReading ?? 0);
+}
+
+export function saveMeterReadingLocal(
+  dataset,
+  { roomId, readingDate, currentReading, todayIso, actor = 'Owner (User 1)' }
+) {
+  const saveDate = String(readingDate || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(saveDate)) {
+    throw new Error('Choose a valid meter reading date');
+  }
+  const today = String(todayIso || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  if (saveDate > today) {
+    throw new Error('Future meter reading dates are not allowed');
+  }
+  const current = Number(currentReading);
+  if (!Number.isFinite(current) || current < 0) {
+    throw new Error('Enter a valid current meter reading');
+  }
+
+  const room = dataset.rooms.find((r) => !r.deletedAt && r.id === roomId);
+  if (!room) throw new Error('Room not found');
+  const building = dataset.buildings.find((b) => !b.deletedAt && b.id === room.buildingId);
+
+  const saveMk = saveDate.slice(0, 7);
+  const yearNum = Number(saveMk.slice(0, 4));
+  const monthZero = Number(saveMk.slice(5, 7)) - 1;
+  const previous = priorMeterReadingForMonth(dataset.meterReadings, roomId, saveMk);
+
+  if (current < previous) {
+    throw new Error(`Current reading cannot be less than previous reading (${previous})`);
+  }
+
+  const now = Date.now();
+  const units = Math.max(0, round2(current - previous));
+  const existingRd = dataset.meterReadings.find(
+    (r) => !r.deletedAt && r.roomId === roomId && r.monthKey === saveMk
+  );
+  if (existingRd) {
+    existingRd.prevReading = previous;
+    existingRd.currReading = current;
+    existingRd.unitsUsed = units;
+    existingRd.readingDate = saveDate;
+    existingRd.savedBy = actor;
+    existingRd.updatedAt = now;
+  } else {
+    dataset.meterReadings.push({
+      id: genId('mr'),
+      buildingId: room.buildingId,
+      roomId,
+      monthKey: saveMk,
+      readingDate: saveDate,
+      prevReading: previous,
+      currReading: current,
+      unitsUsed: units,
+      savedBy: actor,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: ''
+    });
+  }
+
+  const latestRd = dataset.meterReadings
+    .filter((r) => !r.deletedAt && r.roomId === roomId)
+    .sort(
+      (a, b) =>
+        (b.readingDate || b.monthKey || '').localeCompare(a.readingDate || a.monthKey || '') ||
+        Number(b.createdAt || 0) - Number(a.createdAt || 0)
+    )[0];
+  room.lastMeterReading = Number(latestRd?.currReading ?? current);
+  room.updatedAt = now;
+
+  const primaryBookings = dataset.bookings.filter((b) => !b.deletedAt && b.roomId === roomId && isPrimaryBilling(b));
+  const outMessages = [];
+  let skippedReason = '';
+
+  for (const bk of primaryBookings) {
+    if (!billWithinBookingPeriod(`${saveMk}-01`, bk.startDate, today)) {
+      skippedReason = 'Reading saved. No bill was made because this tenant was not staying in the room yet.';
+      continue;
+    }
+    let targetBill = dataset.bills.find(
+      (bl) => !bl.deletedAt && bl.bookingId === bk.id && bl.month === monthZero && bl.year === yearNum
+    );
+    if (!targetBill && !monthEnded(saveMk, today)) {
+      skippedReason = `Reading saved. The ${monthLabel(`${saveMk}-01`)} bill can be made only when the month ends.`;
+      continue;
+    }
+    const isFixed = bk.electricityMode === 'fixed';
+    const fixedAmt = bookingElectricity(bk.fixedElectricityAmount, bk, saveMk);
+    const rentAmt = bookingRent(room.rent, bk, saveMk);
+    const maintAmt = Number(building?.defaultMaintenance || 0);
+    const meterFee = isFixed ? 0 : Number(room.meterCharge || 0);
+    const rate = isFixed ? fixedAmt : Number(room.electricityRate || 0);
+    const calc = calcBill({
+      rent: rentAmt,
+      prevReading: isFixed ? 0 : previous,
+      currReading: isFixed ? 1 : current,
+      unitRate: rate,
+      maintenance: maintAmt,
+      meterCharge: meterFee,
+      ...(isFixed ? { fixedElectricity: fixedAmt } : {})
+    });
+
+    if (targetBill) {
+      if (isFixed) {
+        targetBill.meterCharge = 0;
+      } else {
+        targetBill.prevMeter = previous;
+        targetBill.currMeter = current;
+        targetBill.unitsConsumed = calc.units;
+        targetBill.ratePerUnit = rate;
+        targetBill.elecCharge = calc.electricity;
+        targetBill.fixedElectricityAmount = null;
+      }
+      targetBill.totalPayable = round2(
+        Number(targetBill.rentAmount || 0) +
+        Number(targetBill.elecCharge || 0) +
+        Number(targetBill.maintenanceCharge || 0) +
+        Number(targetBill.meterCharge || 0) -
+        Number(targetBill.discount || 0)
+      );
+      targetBill.balanceDue = outstanding(targetBill.totalPayable, targetBill.amountPaid);
+      targetBill.status = paymentStatus(targetBill.totalPayable, targetBill.amountPaid);
+      targetBill.updatedBy = actor;
+      targetBill.updatedAt = now;
+    } else {
+      targetBill = {
+        id: genId('bil'),
+        buildingId: bk.buildingId,
+        roomId,
+        bookingId: bk.id,
+        tenantId: bk.tenantId,
+        month: monthZero,
+        year: yearNum,
+        rentAmount: rentAmt,
+        prevMeter: isFixed ? 0 : previous,
+        currMeter: isFixed ? 1 : current,
+        unitsConsumed: calc.units,
+        ratePerUnit: rate,
+        elecCharge: calc.electricity,
+        fixedElectricityAmount: isFixed ? fixedAmt : null,
+        maintenanceCharge: maintAmt,
+        meterCharge: meterFee,
+        discount: 0,
+        totalPayable: calc.total,
+        amountPaid: 0,
+        balanceDue: calc.total,
+        status: 'Unpaid',
+        finalBillThrough: '',
+        createdBy: actor,
+        updatedBy: actor,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: ''
+      };
+      dataset.bills.unshift(targetBill);
+    }
+
+    const tenant = dataset.tenants.find((t) => !t.deletedAt && t.id === bk.tenantId);
+    const liveBills = liveRows(dataset.bills);
+    const bal = billBalance(targetBill, liveBills);
+    outMessages.push({
+      tenant: tenant?.fullName || 'Tenant',
+      phone: tenant?.contactNumber || '',
+      building: building?.name || '',
+      room: room.roomNumber,
+      month: `${saveMk}-01`,
+      rent: targetBill.rentAmount,
+      prev: previous,
+      curr: current,
+      rate: targetBill.ratePerUnit,
+      maintenance: targetBill.maintenanceCharge,
+      meterCharge: targetBill.meterCharge,
+      savedTotal: targetBill.totalPayable,
+      previousDue: bal.previousDue,
+      ...(isFixed ? { fixedElectricity: targetBill.fixedElectricityAmount } : {})
+    });
+  }
+
+  return {
+    monthKey: saveMk,
+    readingDate: saveDate,
+    previous,
+    current,
+    hasPrimaryBookings: primaryBookings.length > 0,
+    outMessages,
+    skippedReason
+  };
 }

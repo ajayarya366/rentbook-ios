@@ -54,9 +54,11 @@ import {
   loadLocalDataset,
   nextNumericReceiptNo,
   normalizeDataset,
+  priorMeterReadingForMonth,
   recalculateRoomStatus,
   recordStayPaymentLocal,
   saveLocalDataset,
+  saveMeterReadingLocal,
   syncRoomChargesToOpenBills,
   vacateRoomWithFinalBillLocal
 } from './db.js';
@@ -1386,25 +1388,35 @@ function openMeterReadingsModal(scopedBuildingId = '') {
   let showHistory = false;
   let historyMonthFilter = 'all';
   let roomSearch = '';
+  let readingDate = todayISO();
   const draftInputs = {};
 
   const renderModal = () => {
-    const { buildings, rooms, meterReadings, bookings, bills, tenants } = getLive();
+    const { buildings, rooms, meterReadings, bookings } = getLive();
     const building = buildings.find((b) => b.id === bldId);
     const bRooms = rooms.filter((r) => r.buildingId === bldId);
     const q = roomSearch.trim().toLowerCase();
     const visibleRooms = q ? bRooms.filter((r) => String(r.roomNumber || '').toLowerCase().includes(q)) : bRooms;
-    const mk = currentMonthKey();
     const today = todayISO();
+    const activeDate = /^\d{4}-\d{2}-\d{2}$/.test(readingDate) && readingDate <= today ? readingDate : today;
+    const mk = activeDate.slice(0, 7);
 
     let body = '';
 
-    if (!showHistory && bRooms.length > 0) {
+    if (!showHistory) {
       body += `
-        <label class="field" style="margin-bottom:12px;">
-          <span class="field-label">Search room</span>
-          <input class="input" id="mr-room-search" type="search" placeholder="Room number" value="${esc(roomSearch)}">
-        </label>
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap:12px; margin-bottom:12px;">
+          <label class="field">
+            <span class="field-label">Reading date (${esc(monthLabel(mk))})</span>
+            <input class="input" id="mr-reading-date" type="date" max="${esc(today)}" value="${esc(activeDate)}" required>
+          </label>
+          ${bRooms.length > 0 ? `
+            <label class="field">
+              <span class="field-label">Search room</span>
+              <input class="input" id="mr-room-search" type="search" placeholder="Room number" value="${esc(roomSearch)}">
+            </label>
+          ` : ''}
+        </div>
       `;
     }
 
@@ -1474,20 +1486,19 @@ function openMeterReadingsModal(scopedBuildingId = '') {
               const primary = bookings.find((b) => b.roomId === room.id && isPrimaryBilling(b));
               const roomRds = meterReadings.filter((r) => r.roomId === room.id);
               const currRd = roomRds.find((r) => r.monthKey === mk);
-              const prevRd = roomRds
-                .filter((r) => r.monthKey < mk)
-                .sort((a, b) => b.monthKey.localeCompare(a.monthKey) || Number(b.createdAt || 0) - Number(a.createdAt || 0))[0];
-              const previous = Number(prevRd?.currReading ?? 0);
-              const val = draftInputs[room.id] !== undefined ? draftInputs[room.id] : (currRd ? String(currRd.currReading) : '');
+              const previous = priorMeterReadingForMonth(roomRds, room.id, mk);
+              const draftKey = `${room.id}:${mk}`;
+              const sentKey = `${room.id}:${mk}`;
+              const val = draftInputs[draftKey] !== undefined ? draftInputs[draftKey] : (currRd ? String(currRd.currReading) : '');
               const numVal = val === '' ? null : Number(val);
               const invalid = numVal !== null && (!Number.isFinite(numVal) || numVal < previous);
-              const sentList = primary ? (state.meterSentBills[room.id] || []) : [];
+              const sentList = primary ? (state.meterSentBills[sentKey] || []) : [];
 
               return `
                 <div class="card card-pad">
                   <div style="font-weight:600; font-size:15.5px;">Room ${esc(room.roomNumber)}</div>
                   <div style="font-size:11.5px; color:var(--muted-foreground); margin-top:2px;">
-                    ${currRd ? `Written on ${esc(dateLabel(currRd.readingDate))}` : 'Not saved yet'}
+                    ${currRd ? `Written on ${esc(dateLabel(currRd.readingDate))}` : 'Not saved yet'} · Prev: ${Number(previous).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                   </div>
                   <label class="field" style="margin-top:12px;">
                     <span class="field-label">Current meter reading</span>
@@ -1524,6 +1535,20 @@ function openMeterReadingsModal(scopedBuildingId = '') {
 
     openModal(showHistory ? 'All month readings' : 'Meter readings', headerExtra + body, { wide: true });
 
+    document.getElementById('mr-reading-date')?.addEventListener('change', (e) => {
+      const next = String(e.target.value || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(next)) {
+        e.target.value = activeDate;
+        return;
+      }
+      if (next > todayISO()) {
+        showToast('Future meter reading dates are not allowed', 'error');
+        e.target.value = activeDate;
+        return;
+      }
+      readingDate = next;
+      renderModal();
+    });
     document.getElementById('mr-room-search')?.addEventListener('input', (e) => {
       roomSearch = e.target.value;
       const pos = e.target.selectionStart;
@@ -1550,7 +1575,7 @@ function openMeterReadingsModal(scopedBuildingId = '') {
 
     document.querySelectorAll('[data-mr-input]').forEach((inp) => {
       inp.addEventListener('input', (e) => {
-        draftInputs[inp.dataset.mrInput] = e.target.value;
+        draftInputs[`${inp.dataset.mrInput}:${mk}`] = e.target.value;
         const saveBtn = document.querySelector(`[data-mr-save="${inp.dataset.mrInput}"]`);
         const minVal = Number(inp.getAttribute('min') || 0);
         const v = e.target.value;
@@ -1564,178 +1589,37 @@ function openMeterReadingsModal(scopedBuildingId = '') {
         const roomId = btn.dataset.mrSave;
         const room = rooms.find((r) => r.id === roomId);
         if (!room) return;
-        const raw = draftInputs[roomId] ?? (document.querySelector(`[data-mr-input="${roomId}"]`)?.value || '');
-        const current = Number(raw);
-        const prevRd = meterReadings
-          .filter((r) => r.roomId === roomId && r.monthKey < mk)
-          .sort((a, b) => b.monthKey.localeCompare(a.monthKey))[0];
-        const previous = Number(prevRd?.currReading ?? 0);
-
-        if (raw.trim() === '' || !Number.isFinite(current) || current < 0) {
+        const draftKey = `${roomId}:${mk}`;
+        const raw = draftInputs[draftKey] ?? (document.querySelector(`[data-mr-input="${roomId}"]`)?.value || '');
+        if (raw.trim() === '') {
           showToast('Enter a valid current meter reading', 'error');
           return;
         }
-        if (current < previous) {
-          showToast(`Current reading cannot be less than previous reading (${previous})`, 'error');
-          return;
-        }
-
-        const now = Date.now();
-        const existingRd = state.dataset.meterReadings.find(
-          (r) => !r.deletedAt && r.roomId === roomId && r.monthKey === mk
-        );
-        if (existingRd) {
-          existingRd.prevReading = previous;
-          existingRd.currReading = current;
-          existingRd.unitsUsed = Math.max(0, current - previous);
-          existingRd.readingDate = today;
-          existingRd.savedBy = activeActor();
-          existingRd.updatedAt = now;
-        } else {
-          state.dataset.meterReadings.push({
-            id: genId('mr'),
-            buildingId: room.buildingId,
+        try {
+          const res = saveMeterReadingLocal(state.dataset, {
             roomId,
-            monthKey: mk,
-            readingDate: today,
-            prevReading: previous,
-            currReading: current,
-            unitsUsed: Math.max(0, current - previous),
-            savedBy: activeActor(),
-            createdAt: now,
-            updatedAt: now,
-            deletedAt: ''
+            readingDate: activeDate,
+            currentReading: Number(raw),
+            todayIso: todayISO(),
+            actor: activeActor()
           });
-        }
-        room.lastMeterReading = current;
-        room.updatedAt = now;
-
-        // Also generate or update current-month bill for active primary booking (subject to monthEnded & booking start guards)
-        const dNow = new Date();
-        const yearNum = dNow.getFullYear();
-        const monthZero = dNow.getMonth();
-        const primaryBookings = bookings.filter((b) => b.roomId === roomId && isPrimaryBilling(b));
-        const outMessages = [];
-        let skippedReason = '';
-
-        if (!primaryBookings.length) {
-          showToast('Reading saved. This room has no active billing booking, so no bill was generated.', 'info');
-        } else {
-          for (const bk of primaryBookings) {
-            if (!billWithinBookingPeriod(`${mk}-01`, bk.startDate, today)) {
-              skippedReason = 'Reading saved. No bill was made because this tenant was not staying in the room yet.';
-              continue;
-            }
-            let targetBill = state.dataset.bills.find(
-              (bl) => !bl.deletedAt && bl.bookingId === bk.id && bl.month === monthZero && bl.year === yearNum
-            );
-            if (!targetBill && !monthEnded(mk, today)) {
-              skippedReason = `Reading saved. The ${monthLabel(`${mk}-01`)} bill can be made only when the month ends.`;
-              continue;
-            }
-            const isFixed = bk.electricityMode === 'fixed';
-            const fixedAmt = bookingElectricity(bk.fixedElectricityAmount, bk, mk);
-            const rentAmt = bookingRent(room.rent, bk, mk);
-            const maintAmt = Number(building?.defaultMaintenance || 0);
-            const meterFee = isFixed ? 0 : Number(room.meterCharge || 0);
-            const rate = isFixed ? fixedAmt : Number(room.electricityRate || 0);
-            const calc = calcBill({
-              rent: rentAmt,
-              prevReading: isFixed ? 0 : previous,
-              currReading: isFixed ? 1 : current,
-              unitRate: rate,
-              maintenance: maintAmt,
-              meterCharge: meterFee,
-              ...(isFixed ? { fixedElectricity: fixedAmt } : {})
-            });
-
-            if (targetBill) {
-              if (isFixed) {
-                targetBill.meterCharge = 0;
-              } else {
-                targetBill.prevMeter = previous;
-                targetBill.currMeter = current;
-                targetBill.unitsConsumed = calc.units;
-                targetBill.ratePerUnit = rate;
-                targetBill.elecCharge = calc.electricity;
-                targetBill.fixedElectricityAmount = null;
-              }
-              targetBill.totalPayable = round2(
-                Number(targetBill.rentAmount || 0) +
-                Number(targetBill.elecCharge || 0) +
-                Number(targetBill.maintenanceCharge || 0) +
-                Number(targetBill.meterCharge || 0) -
-                Number(targetBill.discount || 0)
-              );
-              targetBill.balanceDue = outstanding(targetBill.totalPayable, targetBill.amountPaid);
-              targetBill.status = paymentStatus(targetBill.totalPayable, targetBill.amountPaid);
-              targetBill.updatedBy = activeActor();
-              targetBill.updatedAt = now;
-            } else {
-              targetBill = {
-                id: genId('bil'),
-                buildingId: bk.buildingId,
-                roomId,
-                bookingId: bk.id,
-                tenantId: bk.tenantId,
-                month: monthZero,
-                year: yearNum,
-                rentAmount: rentAmt,
-                prevMeter: isFixed ? 0 : previous,
-                currMeter: isFixed ? 1 : current,
-                unitsConsumed: calc.units,
-                ratePerUnit: rate,
-                elecCharge: calc.electricity,
-                fixedElectricityAmount: isFixed ? fixedAmt : null,
-                maintenanceCharge: maintAmt,
-                meterCharge: meterFee,
-                discount: 0,
-                totalPayable: calc.total,
-                amountPaid: 0,
-                balanceDue: calc.total,
-                status: 'Unpaid',
-                finalBillThrough: '',
-                createdBy: activeActor(),
-                updatedBy: activeActor(),
-                createdAt: now,
-                updatedAt: now,
-                deletedAt: ''
-              };
-              state.dataset.bills.unshift(targetBill);
-            }
-
-            const tenant = tenants.find((t) => t.id === bk.tenantId);
-            const liveBills = liveRows(state.dataset.bills);
-            const bal = billBalance(targetBill, liveBills);
-            outMessages.push({
-              tenant: tenant?.fullName || 'Tenant',
-              phone: tenant?.contactNumber || '',
-              building: building?.name || '',
-              room: room.roomNumber,
-              month: `${mk}-01`,
-              rent: targetBill.rentAmount,
-              prev: previous,
-              curr: current,
-              rate: targetBill.ratePerUnit,
-              maintenance: targetBill.maintenanceCharge,
-              meterCharge: targetBill.meterCharge,
-              savedTotal: targetBill.totalPayable,
-              previousDue: bal.previousDue,
-              ...(isFixed ? { fixedElectricity: targetBill.fixedElectricityAmount } : {})
-            });
-          }
-          if (outMessages.length > 0) {
-            showToast(`Room ${room.roomNumber}: reading saved and ${outMessages.length} bill(s) made`);
-          } else if (skippedReason) {
-            showToast(skippedReason, 'info');
+          delete draftInputs[draftKey];
+          state.meterSentBills[`${roomId}:${res.monthKey}`] = res.outMessages;
+          if (!res.hasPrimaryBookings) {
+            showToast('Reading saved. This room has no active billing booking, so no bill was generated.', 'info');
+          } else if (res.outMessages.length > 0) {
+            showToast(`Room ${room.roomNumber}: reading saved and ${res.outMessages.length} bill(s) made`);
+          } else if (res.skippedReason) {
+            showToast(res.skippedReason, 'info');
           } else {
             showToast(`Room ${room.roomNumber} meter reading saved`);
           }
+          await persistAndSync();
+          render();
+          renderModal();
+        } catch (err) {
+          showToast(err?.message || 'Could not save meter reading', 'error');
         }
-
-        state.meterSentBills[roomId] = outMessages;
-        await persistAndSync();
-        renderModal();
       });
     });
   };
