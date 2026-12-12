@@ -35,18 +35,19 @@ export function monthLabel(monthStr) {
   return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 }
 
+export function shortDate(dateStr) {
+  if (!dateStr || !String(dateStr).includes('-')) return dateStr || '—';
+  const parts = String(dateStr).slice(0, 10).split('-');
+  if (parts.length !== 3) return String(dateStr);
+  return `${parts[2]}/${parts[1]}/${parts[0].slice(-2)}`;
+}
+
 export function dateLabel(dateStr) {
-  if (!dateStr) return '—';
-  const clean = dateStr.length === 10 ? `${dateStr}T12:00:00` : dateStr;
-  const d = new Date(clean);
-  if (Number.isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return shortDate(dateStr);
 }
 
 export function sheetDate(dateStr) {
-  if (!dateStr || !dateStr.includes('-')) return dateStr || '—';
-  const [y, m, d] = dateStr.slice(0, 10).split('-');
-  return `${d}/${m}/${y}`;
+  return shortDate(dateStr);
 }
 
 /** Max people per room: Single = 3, any other type = 4. */
@@ -79,14 +80,15 @@ export function isPrimaryBilling(booking) {
 }
 
 export function outstanding(total, paid) {
-  return Math.max(0, round2(Number(total || 0) - Number(paid || 0)));
+  return round2(Number(total || 0) - Number(paid || 0));
 }
 
 export function paymentStatus(total, paid) {
   const p = Number(paid || 0);
   const t = Number(total || 0);
+  if (p >= t - 0.005) return 'Paid';
   if (p <= 0) return 'Unpaid';
-  return p >= t ? 'Paid' : 'Partial';
+  return 'Partial';
 }
 
 /** Calendar days are inclusive; the daily-rate divisor is always 30. */
@@ -113,22 +115,73 @@ export function bookingRent(monthlyRent, booking, billMonthYYYYMM) {
   return firstMonthRent(mRent, booking.startDate)?.rent ?? mRent;
 }
 
-/** Booking fixed electricity uses the configured monthly amount for ordinary monthly bills. */
-export function bookingElectricity(monthlyAmount, _booking, _billMonthYYYYMM) {
-  return Number(monthlyAmount || 0);
+/** Short joining months (< 28 days) prorate fixed electricity on a 30-day basis. */
+export function bookingElectricity(monthlyAmount, booking, billMonthYYYYMM) {
+  const mAmt = Number(monthlyAmount || 0);
+  if (!booking?.prorateFirstMonth) return mAmt;
+  if (!booking.startDate || booking.startDate.slice(0, 7) !== String(billMonthYYYYMM || '').slice(0, 7)) {
+    return mAmt;
+  }
+  const first = firstMonthRent(mAmt, booking.startDate);
+  if (!first || first.days >= 28) return mAmt;
+  return first.rent;
+}
+
+export function rentPeriod(bill, booking) {
+  const mk = billMonthKey(bill);
+  const [yStr, mStr] = mk.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) return null;
+  const firstDay = `${mk}-01`;
+  const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const startDate = String(booking?.startDate || '').slice(0, 10);
+  const from = booking?.prorateFirstMonth && startDate.slice(0, 7) === mk && startDate > firstDay
+    ? startDate
+    : firstDay;
+  const finalThrough = String(bill?.finalBillThrough || '').slice(0, 10);
+  const to = finalThrough.slice(0, 7) === mk && finalThrough < lastDay
+    ? finalThrough
+    : lastDay;
+  return { from, to: to < from ? from : to };
+}
+
+export function rentPeriodLabel(bill, booking) {
+  const period = rentPeriod(bill, booking);
+  if (!period) return '';
+  return `(${shortDate(period.from)} to ${shortDate(period.to)})`;
+}
+
+export function homeSummary({ buildings = [], rooms = [], bookings = [], bills = [] }) {
+  const byBooking = new Map();
+  for (const bill of bills) {
+    const key = bill.bookingId || bill.id;
+    byBooking.set(key, round2((byBooking.get(key) || 0) + outstanding(bill.totalPayable, bill.amountPaid)));
+  }
+  let totalDue = 0;
+  for (const net of byBooking.values()) {
+    if (net > 0) totalDue = round2(totalDue + net);
+  }
+  return {
+    buildings: buildings.length,
+    rooms: rooms.length,
+    available: rooms.filter((r) => r.status === 'Available').length,
+    tenants: new Set(bookings.filter((b) => b.status === 'Active').map((b) => b.tenantId).filter(Boolean)).size,
+    totalDue
+  };
 }
 
 export function billMonthKey(bill) {
   return `${bill.year}-${String(Number(bill.month) + 1).padStart(2, '0')}`;
 }
 
-/** Prior dues stay on their original bills; never persist them as new charges. */
+/** Prior dues and overpayment credits stay on their original bills. */
 export function billBalance(bill, allBills) {
   const targetMonth = billMonthKey(bill);
   const priorBills = (allBills || []).filter((other) => {
     if (!other || other.id === bill.id || other.deletedAt) return false;
     if (other.bookingId !== bill.bookingId) return false;
-    return billMonthKey(other) < targetMonth && outstanding(other.totalPayable, other.amountPaid) > 0;
+    return billMonthKey(other) < targetMonth && Math.abs(outstanding(other.totalPayable, other.amountPaid)) > 0.005;
   });
   const previousDue = round2(priorBills.reduce((s, o) => s + outstanding(o.totalPayable, o.amountPaid), 0));
   const currentDue = outstanding(bill.totalPayable, bill.amountPaid);
@@ -333,11 +386,12 @@ export function billWithinBookingPeriod(month, startDate, today) {
 export function bookingDeposits(booking, extra = []) {
   const initial = Number(booking?.advanceDeposit || 0);
   const entries = [
-    ...(initial > 0 ? [{ id: 'initial', amount: initial, paidOn: booking?.startDate || '' }] : []),
+    ...(initial > 0 ? [{ id: 'initial', amount: initial, paidOn: booking?.startDate || '', method: 'Cash' }] : []),
     ...(extra || []).filter((e) => !e.deletedAt).map((e) => ({
       id: e.id,
       amount: Number(e.amount || 0),
-      paidOn: e.paidOn || ''
+      paidOn: e.paidOn || '',
+      method: e.method || 'Cash'
     }))
   ].sort((a, b) => String(a.paidOn || '').localeCompare(String(b.paidOn || '')));
   return {
@@ -367,28 +421,47 @@ export function searchBookingsAcrossStatuses(bookings, search, tenantsById, room
   );
 }
 
-/** Keep departed stays out of current room balances without changing saved bills. */
+/** Keep departed stays in Current Bills until another primary booking starts on that room. */
 export function tenantBills(bills, bookingsById, buildingId) {
   const current = [];
   const past = new Map();
+  const isRebooked = (booking) => {
+    if (!booking || booking.status === 'Active' || !booking.moveOutDate) return false;
+    for (const next of bookingsById.values()) {
+      if (
+        !next.deletedAt &&
+        next.roomId === booking.roomId &&
+        next.id !== booking.id &&
+        next.tenantRole === 'primary' &&
+        Number(next.createdAt || 0) > Number(booking.createdAt || 0) &&
+        next.startDate >= booking.moveOutDate
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   for (const bill of buildingRecords(bills, buildingId)) {
     const booking = bookingsById?.get(bill.bookingId);
-    if (!booking || booking.status === 'Active') {
+    if (!booking || booking.status === 'Active' || !isRebooked(booking)) {
       current.push(bill);
       continue;
     }
     const due = outstanding(bill.totalPayable, bill.amountPaid);
-    if (due === 0) continue;
+    if (Math.abs(due) <= 0.005) continue;
     const entry = past.get(bill.bookingId) ?? { booking, bills: [], due: 0 };
     entry.bills.push(bill);
     entry.due = round2(entry.due + due);
     past.set(bill.bookingId, entry);
   }
-  const pastTenants = [...past.values()].sort((a, b) => {
-    const aKey = a.booking.moveOutDate || String(a.booking.createdAt || 0);
-    const bKey = b.booking.moveOutDate || String(b.booking.createdAt || 0);
-    return bKey.localeCompare(aKey);
-  });
+  const pastTenants = [...past.values()]
+    .filter((entry) => entry.due > 0.005)
+    .sort((a, b) => {
+      const aKey = a.booking.moveOutDate || String(a.booking.createdAt || 0);
+      const bKey = b.booking.moveOutDate || String(b.booking.createdAt || 0);
+      return bKey.localeCompare(aKey);
+    });
   return {
     current,
     pastTenants,
@@ -413,8 +486,11 @@ export function vacancyBillCharge(monthly, joining, prorate, today, period) {
 export function vacancyFixedElectricity(monthly, joining, today, period) {
   const charge = vacancyBillCharge(monthly, joining, false, today, period);
   const mVal = Number(monthly || 0);
+  const amount = period === 'month_end'
+    ? bookingElectricity(mVal, { startDate: joining, prorateFirstMonth: true }, charge.month)
+    : (charge.days < 28 ? round2((mVal / 30) * charge.days) : mVal);
   return {
     ...charge,
-    amount: period === 'today' && charge.days < 28 ? round2((mVal / 30) * charge.days) : mVal
+    amount
   };
 }

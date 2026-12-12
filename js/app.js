@@ -15,6 +15,7 @@ import {
   calcBill,
   dateLabel,
   firstMonthRent,
+  homeSummary,
   inr,
   isPrimaryBilling,
   isRoomEmpty,
@@ -24,6 +25,7 @@ import {
   newestFirst,
   outstanding,
   paymentStatus,
+  rentPeriodLabel,
   roomBookings,
   roomHistory,
   roomLedger,
@@ -32,6 +34,7 @@ import {
   round2,
   searchBookingsAcrossStatuses,
   sheetDate,
+  shortDate,
   tenantBills,
   tenantNumberStart,
   vacancyBillCharge,
@@ -95,11 +98,11 @@ import {
 } from './ui.js';
 
 const SeedKey = 'rentbook_seeded_v2';
-const LovableSeedKey = 'rb_lovable_seed_v2';
+const LovableSeedKey = 'rb_lovable_seed_v3';
 
 const state = {
   dataset: emptyDataset(),
-  tab: 'buildings', // 'buildings' | 'building-detail' | 'tenants' | 'bookings' | 'bills' | 'bill-detail'
+  tab: 'home', // 'home' | 'buildings' | 'building-detail' | 'tenants' | 'bookings' | 'bills' | 'bill-detail'
   selectedBuildingId: '',
   activeBuildingId: null,
   activeBillId: null,
@@ -283,19 +286,18 @@ async function bootstrap() {
     ds.tenants.length <= 2 &&
     ds.tenants.every((t) => t.fullName === 'Rahul Sharma' || t.fullName === 'Vikram Patel');
 
-  const isUntouchedV1Lovable =
+  const isUntouchedPriorLovable =
     !localStorage.getItem(LovableSeedKey) &&
-    ds.buildings.length === 2 &&
+    !getStoredToken() &&
     ds.buildings.some((b) => b.id === 'a6ca2481-3c37-4e0f-bf55-b3d84b0a5d91') &&
-    ds.buildings.some((b) => b.id === 'f4043d56-1fd0-413a-9730-efa22e79518e') &&
-    ds.payments.length <= 11 &&
-    (!ds.bookingDeposits || ds.bookingDeposits.length === 0) &&
-    ds.tenants.length <= 32;
+    ds.payments.length <= 16 &&
+    ds.bookings.length <= 71 &&
+    ds.tenants.length <= 38;
 
   if (
     ((!ds.buildings.length && !ds.rooms.length && !ds.tenants.length && !localStorage.getItem(SeedKey)) ||
       isLegacyDummyOnly ||
-      isUntouchedV1Lovable) &&
+      isUntouchedPriorLovable) &&
     !invite.joined
   ) {
     ds = createSampleDataset();
@@ -349,7 +351,7 @@ function navigate(tab, params = {}) {
 
 function handleHashRoute() {
   const h = (window.location.hash || '').replace(/^#\/?/, '').split('/')[0];
-  if (['buildings', 'tenants', 'bookings', 'bills'].includes(h)) {
+  if (['home', 'buildings', 'tenants', 'bookings', 'bills'].includes(h)) {
     state.tab = h;
   }
 }
@@ -388,7 +390,7 @@ function updateHeaderPill() {
 }
 
 function bindGlobalEvents() {
-  document.getElementById('brand-home-btn')?.addEventListener('click', () => navigate('buildings'));
+  document.getElementById('brand-home-btn')?.addEventListener('click', () => navigate('home'));
   document.getElementById('account-sync-pill')?.addEventListener('click', openAccountSyncModal);
 
   document.querySelectorAll('[data-nav]').forEach((btn) => {
@@ -403,6 +405,9 @@ function render() {
   if (!main) return;
 
   switch (state.tab) {
+    case 'home':
+      renderHomePage(main);
+      break;
     case 'buildings':
       renderBuildingsList(main);
       break;
@@ -422,8 +427,48 @@ function render() {
       renderBillDetailPage(main);
       break;
     default:
-      renderBuildingsList(main);
+      renderHomePage(main);
   }
+}
+
+// ==========================================================================
+// 0. HOME KPI DASHBOARD (/home)
+// ==========================================================================
+
+function renderHomePage(main) {
+  const { buildings, rooms, bookings, bills } = getLive();
+  const s = homeSummary({ buildings, rooms, bookings, bills });
+  const doorSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z"/></svg>`;
+  const rupeeSvg = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg>`;
+
+  const cards = [
+    { tab: 'buildings', title: 'Buildings', icon: ICONS.building, val: String(s.buildings), sub: 'Active properties' },
+    { tab: 'buildings', title: 'Available rooms', icon: doorSvg, val: `${s.available}/${s.rooms}`, sub: 'Available / total rooms' },
+    { tab: 'tenants', title: 'Tenants', icon: ICONS.users, val: String(s.tenants), sub: 'Currently staying' },
+    { tab: 'bills', title: 'Total dues', icon: rupeeSvg, val: inr(s.totalDue), sub: 'Unpaid balance' }
+  ];
+
+  main.innerHTML = `
+    ${renderPageHeader('Home', 'Overview across all buildings')}
+    <div class="kpi-grid">
+      ${cards.map((c) => `
+        <button type="button" class="kpi-card" data-kpi-nav="${esc(c.tab)}">
+          <div class="kpi-top">
+            <span class="kpi-title">${esc(c.title)}</span>
+            <span class="kpi-icon">${c.icon}</span>
+          </div>
+          <div>
+            <div class="kpi-val">${esc(c.val)}</div>
+            <div class="kpi-sub">${esc(c.sub)}</div>
+          </div>
+        </button>
+      `).join('')}
+    </div>
+  `;
+
+  main.querySelectorAll('[data-kpi-nav]').forEach((btn) => {
+    btn.addEventListener('click', () => navigate(btn.dataset.kpiNav));
+  });
 }
 
 // ==========================================================================
@@ -536,37 +581,21 @@ function renderBuildingDetail(main) {
 
   const bRooms = rooms.filter((r) => r.buildingId === b.id);
   const occCount = bRooms.filter((r) => r.status === 'Occupied').length;
-  const availCount = Math.max(0, bRooms.length - occCount);
 
   main.innerHTML = `
     <button type="button" id="back-buildings-btn" class="back-link">${ICONS.arrowLeft} All buildings</button>
-    <div class="card card-pad building-hero-card">
-      <div class="page-header" style="margin-bottom:10px;">
-        <div style="display:flex; align-items:flex-start; gap:12px; min-width:0;">
-          <div class="icon-tile">${ICONS.building}</div>
-          <div style="min-width:0;">
-            <h1 class="page-title">${esc(b.name)}</h1>
-            ${b.address ? `<p class="page-sub">${esc(b.address)}</p>` : ''}
-          </div>
-        </div>
-        <div style="display:flex; gap:6px; flex-shrink:0;">
-          <button type="button" id="edit-bldg-btn" class="btn-icon" aria-label="Edit building">${ICONS.edit}</button>
-          <button type="button" id="del-bldg-btn" class="btn-icon" style="color:var(--destructive);" aria-label="Delete ${esc(b.name)}">${ICONS.trash}</button>
-        </div>
-      </div>
-      <div class="building-stat-pills">
-        <span class="status-badge is-muted">${bRooms.length} rooms</span>
-        <span class="status-badge is-blue">${occCount} occupied</span>
-        <span class="status-badge is-muted">${availCount} available</span>
-      </div>
-    </div>
+    ${renderPageHeader(
+      b.name,
+      `${b.address ? `${b.address} · ` : ''}${bRooms.length} rooms · ${occCount} occupied`,
+      `<div style="display:flex; gap:6px; align-items:center;">
+        <button type="button" id="edit-bldg-btn" class="btn-icon" aria-label="Edit building">${ICONS.edit}</button>
+        <button type="button" id="del-bldg-btn" class="btn-icon" style="color:var(--destructive);" aria-label="Delete ${esc(b.name)}">${ICONS.trash}</button>
+      </div>`
+    )}
 
     <div class="section-header-row">
       <h2 class="section-heading">Rooms</h2>
-      <div class="section-header-actions">
-        <button type="button" id="open-meter-readings-btn" class="btn btn-soft-primary btn-sm">${ICONS.gauge} Meter readings</button>
-        <button type="button" id="add-room-btn" class="btn btn-primary btn-sm">${ICONS.plus} Add room</button>
-      </div>
+      <button type="button" id="add-room-btn" class="btn btn-primary btn-sm">${ICONS.plus} Add room</button>
     </div>
 
     ${bRooms.length === 0
@@ -588,6 +617,10 @@ function renderBuildingDetail(main) {
         </div>
       `
     }
+
+    <div style="margin-top:20px;">
+      <button type="button" id="open-meter-readings-btn" class="btn btn-outline">${ICONS.gauge} Meter readings</button>
+    </div>
   `;
 
   document.getElementById('back-buildings-btn')?.addEventListener('click', () => navigate('buildings'));
@@ -658,9 +691,8 @@ function openRoomActionsModal(roomId, buildingName) {
         <button type="button" id="ra-add-tenant-btn" class="btn-action-row">${ICONS.userPlus}<span>Add tenant</span></button>
         <button type="button" id="ra-all-readings-btn" class="btn-action-row">${ICONS.notebookText}<span>All month readings</span></button>
         <button type="button" id="ra-gen-bill-btn" class="btn-action-row" ${billable ? '' : 'disabled'}>${ICONS.filePlus}<span>Generate bill</span></button>
-        <button type="button" id="ra-view-tenant-btn" class="btn-action-row">${ICONS.users}<span>View tenant</span></button>
         <button type="button" id="ra-vacant-btn" class="btn-action-row" ${active.length === 0 ? 'disabled' : ''}>${ICONS.logOut}<span>Vacant room</span></button>
-        <button type="button" id="ra-details-btn" class="btn-action-row">${ICONS.info}<span>View details</span></button>
+        <button type="button" id="ra-details-btn" class="btn-action-row">${ICONS.info}<span>Room details</span></button>
       </div>
     `,
     { subtitle: buildingName }
@@ -678,15 +710,14 @@ function openRoomActionsModal(roomId, buildingName) {
   document.getElementById('ra-gen-bill-btn')?.addEventListener('click', () => {
     openBillDialog({ scopedBuildingId: room.buildingId, scopedRoomId: room.id });
   });
-  document.getElementById('ra-view-tenant-btn')?.addEventListener('click', () => {
-    openRoomTenantsListModal(room, buildingName, active, firstNumber, tenants, bookings);
-  });
   document.getElementById('ra-vacant-btn')?.addEventListener('click', () => {
     confirmVacantRoom(room, active);
   });
   document.getElementById('ra-details-btn')?.addEventListener('click', () => {
     openRoomDetailsModal(room.id, buildingName);
   });
+  void firstNumber;
+  void tenants;
 }
 
 function openRoomReadingsHistoryModal(room, buildingName, allReadings) {
@@ -977,8 +1008,11 @@ function openRoomDetailsModal(roomId, buildingName) {
             : `<ul style="list-style:none; padding:0; margin:6px 0 0;" class="stack-sm">
                 ${active.map((x) => {
                   const t = tenants.find((c) => c.id === x.tenantId);
-                  return `<li style="display:flex; justify-content:space-between; gap:8px; font-size:14px;">
-                    <span style="font-weight:500;">${esc(t?.fullName || 'Tenant')}</span>
+                  return `<li style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:14px;">
+                    ${t
+                      ? `<button type="button" class="deposit-link-btn" style="text-align:left; font-weight:500;" data-rd-open-ten="${esc(t.id)}">${esc(t.fullName)}</button>`
+                      : `<span style="font-weight:500;">Tenant</span>`
+                    }
                     <span style="font-size:12px; color:var(--muted-foreground);">since ${esc(dateLabel(x.startDate))}</span>
                   </li>`;
                 }).join('')}
@@ -998,6 +1032,13 @@ function openRoomDetailsModal(roomId, buildingName) {
     `,
     { subtitle: buildingName }
   );
+
+  document.querySelectorAll('[data-rd-open-ten]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const t = getLive().tenants.find((c) => c.id === btn.dataset.rdOpenTen);
+      if (t) openTenantDetailsModal(t, { onBack: () => openRoomDetailsModal(roomId, buildingName) });
+    });
+  });
 
   document.getElementById('rd-view-deposits-btn')?.addEventListener('click', () => {
     if (depositsSummary) openDepositBreakdownModal(roomId, buildingName, depositsSummary);
@@ -1043,7 +1084,7 @@ function openDepositBreakdownModal(roomId, buildingName, summary) {
           : summary.entries.map((entry) => `
               <div style="display:flex; justify-content:space-between; gap:12px;">
                 <span style="font-weight:500;" class="tabular-nums">${esc(inr(entry.amount))}</span>
-                <span style="color:var(--muted-foreground);">(${esc(dateLabel(entry.paidOn))})</span>
+                <span style="color:var(--muted-foreground);">(${esc(entry.method || 'Cash')} · ${esc(dateLabel(entry.paidOn))})</span>
               </div>
             `).join('')
         }
@@ -1074,6 +1115,13 @@ function openAddDepositModal(booking, roomId, buildingName) {
           <span class="field-label">Date</span>
           <input class="input" id="ad-date" type="date" min="${esc(booking.startDate)}" max="${esc(today)}" required value="${esc(today)}">
         </label>
+        <label class="field">
+          <span class="field-label">Mode</span>
+          <select class="select" id="ad-mode">
+            <option value="Cash">Cash</option>
+            <option value="Online">Online</option>
+          </select>
+        </label>
         <div style="display:flex; gap:8px;">
           <button type="button" id="ad-back-btn" class="btn btn-outline">Cancel</button>
           <button type="submit" class="btn btn-primary" style="flex:1;">Save deposit</button>
@@ -1087,6 +1135,7 @@ function openAddDepositModal(booking, roomId, buildingName) {
     e.preventDefault();
     const amt = Number(document.getElementById('ad-amount')?.value || 0);
     const paidOn = document.getElementById('ad-date')?.value || today;
+    const method = document.getElementById('ad-mode')?.value || 'Cash';
     if (!Number.isFinite(amt) || amt <= 0) {
       showToast('Enter a valid deposit amount', 'error');
       return;
@@ -1102,6 +1151,7 @@ function openAddDepositModal(booking, roomId, buildingName) {
       bookingId: booking.id,
       amount: round2(amt),
       paidOn,
+      method,
       createdAt: now,
       updatedAt: now,
       deletedAt: ''
@@ -1306,12 +1356,12 @@ function openRoomHistoryModal(room, buildingName) {
                               ${esc(inr(entry.rent))}
                               ${entry.maintenance > 0 ? `<span style="display:block; font-size:11.5px; color:var(--muted-foreground);">Maintenance ${esc(inr(entry.maintenance))}</span>` : ''}
                             </td>
-                            <td class="tabular-nums" style="color:var(--destructive); font-weight:500;">${esc(inr(entry.lastDue ?? 0))}</td>
+                            <td class="tabular-nums" style="color:${Number(entry.lastDue ?? 0) < 0 ? 'var(--green-ink)' : 'var(--destructive)'}; font-weight:500;">${esc(inr(entry.lastDue ?? 0))}</td>
                             <td>
                               <div class="tabular-nums" style="font-weight:500;">${esc(inr(entry.paid))}</div>
                               ${entry.payments.map((p) => `<div style="margin-top:3px; font-size:11.5px; color:var(--muted-foreground); white-space:nowrap;">${esc(inr(p.amountReceived))} · ${esc(dateLabel(p.paymentDate))}</div>`).join('')}
                             </td>
-                            <td class="tabular-nums" style="color:var(--destructive); font-weight:500;">${esc(inr(entry.runningDue ?? entry.due))}</td>
+                            <td class="tabular-nums" style="color:${Number(entry.runningDue ?? entry.due) < 0 ? 'var(--green-ink)' : 'var(--destructive)'}; font-weight:500;">${esc(inr(entry.runningDue ?? entry.due))}</td>
                             <td style="white-space:nowrap;">${esc(monthLabel(entry.month))}</td>
                           </tr>
                         `).join('')}
@@ -2171,8 +2221,8 @@ function openBookingDialog({ buildingId, buildingName, roomId = '' }) {
 
           ${joiningElec ? `
             <dl id="bk-fixed-prorate-box" class="proration-box">
-              <div class="dl-row"><dt>Per-day fixed electricity</dt><dd>${esc(inr(joiningElec.dailyRent))}</dd></div>
-              <div class="dl-row" style="font-weight:600;"><dt style="color:inherit;">First-month fixed electricity</dt><dd>${esc(inr(joiningElec.rent))}</dd></div>
+              ${joiningElec.days < 28 ? `<div class="dl-row"><dt>Per-day fixed electricity</dt><dd>${esc(inr(joiningElec.dailyRent))}</dd></div>` : ''}
+              <div class="dl-row" style="font-weight:600;"><dt style="color:inherit;">${joiningElec.days < 28 ? 'First-month fixed electricity' : 'Monthly fixed electricity'}</dt><dd>${esc(inr(bookingElectricity(Number(f.fixedElectricityAmount), { startDate: f.startDate, prorateFirstMonth: true }, f.startDate.slice(0, 7))))}</dd></div>
               <div class="dl-row"><dt>Electricity from next month</dt><dd style="color:var(--muted-foreground);">${esc(inr(f.fixedElectricityAmount))}</dd></div>
             </dl>
           ` : '<dl id="bk-fixed-prorate-box" class="proration-box hidden"></dl>'}
@@ -2239,10 +2289,11 @@ function openBookingDialog({ buildingId, buildingName, roomId = '' }) {
         ? firstMonthRent(Number(f.fixedElectricityAmount), f.startDate)
         : null;
       if (je) {
+        const firstFixed = bookingElectricity(Number(f.fixedElectricityAmount), { startDate: f.startDate, prorateFirstMonth: true }, f.startDate.slice(0, 7));
         box.classList.remove('hidden');
         box.innerHTML = `
-          <div class="dl-row"><dt>Per-day fixed electricity</dt><dd>${esc(inr(je.dailyRent))}</dd></div>
-          <div class="dl-row" style="font-weight:600;"><dt style="color:inherit;">First-month fixed electricity</dt><dd>${esc(inr(je.rent))}</dd></div>
+          ${je.days < 28 ? `<div class="dl-row"><dt>Per-day fixed electricity</dt><dd>${esc(inr(je.dailyRent))}</dd></div>` : ''}
+          <div class="dl-row" style="font-weight:600;"><dt style="color:inherit;">${je.days < 28 ? 'First-month fixed electricity' : 'Monthly fixed electricity'}</dt><dd>${esc(inr(firstFixed))}</dd></div>
           <div class="dl-row"><dt>Electricity from next month</dt><dd style="color:var(--muted-foreground);">${esc(inr(f.fixedElectricityAmount))}</dd></div>
         `;
       } else {
@@ -2343,7 +2394,7 @@ function openBookingDialog({ buildingId, buildingName, roomId = '' }) {
 // ==========================================================================
 
 function renderBillsPage(main) {
-  const { buildings, rooms, bills, bookings, tenants } = getLive();
+  const { buildings, rooms, bills, bookings, tenants, payments } = getLive();
   const bldId = state.selectedBuildingId;
   const building = buildings.find((b) => b.id === bldId);
   const bRooms = rooms.filter((r) => r.buildingId === bldId);
@@ -2357,12 +2408,18 @@ function renderBillsPage(main) {
       const rb = scopedBills
         .filter((b) => b.roomId === room.id)
         .sort((a, b) => billMonthKey(b).localeCompare(billMonthKey(a)));
+      const rbIds = new Set(rb.map((x) => x.id));
+      const roomPayDates = payments
+        .filter((p) => rbIds.has(p.billId) && p.paymentDate)
+        .map((p) => p.paymentDate)
+        .sort();
+      const lastPaidOn = roomPayDates[roomPayDates.length - 1] || '';
       const total = rb.reduce((s, x) => s + Number(x.totalPayable || 0), 0);
       const paid = rb.reduce((s, x) => s + Number(x.amountPaid || 0), 0);
-      const due = rb.reduce((s, x) => s + outstanding(x.totalPayable, x.amountPaid), 0);
+      const due = round2(rb.reduce((s, x) => s + outstanding(x.totalPayable, x.amountPaid), 0));
       const status = rb.length ? paymentStatus(total, paid) : '';
-      const tenant1 = roomTenant1Name(scopedBookings, room.id, tenantsById);
-      return { room, bills: rb, paid, due, status, tenant1 };
+      const tenant1 = roomTenant1Name(scopedBookings, room.id, tenantsById) || (rb[0] ? tenantsById.get(rb[0].tenantId)?.fullName || '' : '');
+      return { room, bills: rb, paid, due, status, tenant1, lastPaidOn };
     })
     .filter((row) => !state.billStatusFilter || row.status === state.billStatusFilter);
 
@@ -2393,13 +2450,13 @@ function renderBillsPage(main) {
 
       <button type="button" id="past-tenant-dues-btn" class="btn-past-due">
         <span style="font-weight:500;">Past tenant due</span>
-        <span class="tabular-nums" style="font-weight:700; color:var(--destructive);">${esc(inr(pastDue))}</span>
+        <span class="tabular-nums" style="font-weight:700; color:${pastDue < 0 ? 'var(--green-ink)' : 'var(--destructive)'};">${esc(inr(pastDue))}</span>
       </button>
 
       ${roomRows.length === 0
         ? renderEmpty('No rooms to show.')
         : `<div class="stack-sm">
-            ${roomRows.map(({ room, bills: rb, paid, due, status, tenant1 }) => {
+            ${roomRows.map(({ room, bills: rb, paid, due, status, tenant1, lastPaidOn }) => {
               const isOpen = Boolean(state.expandedBillRooms[room.id]);
               return `
                 <div class="bill-room-group">
@@ -2407,11 +2464,11 @@ function renderBillsPage(main) {
                     <div style="min-width:0;">
                       <div style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Room ${esc(room.roomNumber)}${tenant1 ? ` <span style="font-weight:400;">(${esc(tenant1)})</span>` : ''}</div>
                       <div style="font-size:12px; color:var(--muted-foreground);">
-                        ${rb.length === 0 ? 'No bills yet' : `Paid ${esc(inr(paid))}`}
+                        ${rb.length === 0 ? 'No bills yet' : `Paid ${esc(inr(paid))}${lastPaidOn ? ` on ${esc(shortDate(lastPaidOn))}` : ''}`}
                       </div>
                     </div>
                     <div style="display:flex; align-items:center; gap:8px;">
-                      ${rb.length > 0 ? (due > 0 ? `<span class="tabular-nums" style="font-size:14px; font-weight:600; color:var(--destructive);">Due ${esc(inr(due))}</span>` : statusBadgeHtml(status)) : ''}
+                      ${rb.length > 0 ? (due !== 0 ? `<span class="tabular-nums" style="font-size:14px; font-weight:600; color:${due < 0 ? 'var(--green-ink)' : 'var(--destructive)'};">Due ${esc(inr(due))}</span>` : statusBadgeHtml(status)) : ''}
                       <span style="display:grid; place-items:center; transition:transform 0.15s; transform:rotate(${isOpen ? 180 : 0}deg);">${ICONS.chevronDown}</span>
                     </div>
                   </button>
@@ -2430,7 +2487,7 @@ function renderBillsPage(main) {
                               </div>
                             </div>
                             <div style="display:flex; align-items:center; gap:6px; font-size:12px;">
-                              ${bDue > 0 ? `<span class="tabular-nums" style="color:var(--destructive); font-weight:500;">Due ${esc(inr(bDue))}</span>` : ''}
+                              ${bDue !== 0 ? `<span class="tabular-nums" style="color:${bDue < 0 ? 'var(--green-ink)' : 'var(--destructive)'}; font-weight:500;">Due ${esc(inr(bDue))}</span>` : ''}
                               ${statusBadgeHtml(paymentStatus(b.totalPayable, b.amountPaid))}
                             </div>
                           </button>
@@ -2512,7 +2569,7 @@ function openPastTenantDuesModal(buildingId, buildingName) {
                 </label>
                 <label class="field">
                   <span class="field-label">Date</span>
-                  <input class="input" id="sp-date" type="date" required value="${esc(todayISO())}">
+                  <input class="input" id="sp-date" type="date" max="${esc(todayISO())}" required value="${esc(todayISO())}">
                 </label>
                 <label class="field">
                   <span class="field-label">Mode</span>
@@ -2558,6 +2615,7 @@ function openPastTenantDuesModal(buildingId, buildingName) {
         if (d > 0 && afterRow && afterVal) {
           afterRow.classList.remove('hidden');
           afterVal.textContent = inr(adj);
+          afterVal.style.color = adj < 0 ? 'var(--green-ink)' : '';
         } else if (afterRow) {
           afterRow.classList.add('hidden');
         }
@@ -2577,44 +2635,35 @@ function openPastTenantDuesModal(buildingId, buildingName) {
         const paidOn = document.getElementById('sp-date')?.value || todayISO();
         const method = document.getElementById('sp-mode')?.value || 'Cash';
         const note = document.getElementById('sp-note')?.value?.trim() || '';
+        if (paidOn > todayISO()) {
+          showToast('Payment date cannot be in the future', 'error');
+          return;
+        }
         if (!Number.isFinite(received) || received <= 0) {
           showToast('Enter a valid amount', 'error');
           return;
         }
-        if (!Number.isFinite(disc) || disc < 0 || disc > due) {
+        if (!Number.isFinite(disc) || disc < 0 || disc > Math.max(0, due)) {
           showToast('Discount must be between zero and the total due', 'error');
           return;
         }
-        const adjDue = outstanding(due, disc);
-        const doSave = async () => {
-          try {
-            const count = recordStayPaymentLocal(state.dataset, {
-              bookingId: paymentEntry.booking.id,
-              amount: received,
-              discount: disc,
-              paidOn,
-              method,
-              note,
-              actor: activeActor()
-            });
-            showToast(`Payment saved · ${count} receipt${count === 1 ? '' : 's'}`);
-            paymentBookingId = null;
-            render();
-            await persistAndSync();
-            paint();
-          } catch (err) {
-            showToast(err?.message || 'Payment could not be saved', 'error');
-          }
-        };
-        if (received > adjDue + 0.001) {
-          openConfirm({
-            title: 'Overpayment confirmation',
-            message: `Amount is more than the due ${inr(adjDue)}. Record anyway?`,
-            confirmText: 'Record anyway',
-            onConfirm: doSave
+        try {
+          const count = recordStayPaymentLocal(state.dataset, {
+            bookingId: paymentEntry.booking.id,
+            amount: received,
+            discount: disc,
+            paidOn,
+            method,
+            note,
+            actor: activeActor()
           });
-        } else {
-          await doSave();
+          showToast(`Payment saved · ${count} receipt${count === 1 ? '' : 's'}`);
+          paymentBookingId = null;
+          render();
+          await persistAndSync();
+          paint();
+        } catch (err) {
+          showToast(err?.message || 'Payment could not be saved', 'error');
         }
       });
       return;
@@ -2628,7 +2677,7 @@ function openPastTenantDuesModal(buildingId, buildingName) {
           <div class="stack-md">
             <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--border); padding-bottom:10px; font-weight:600;">
               <span>Total due</span>
-              <span class="tabular-nums" style="color:var(--destructive);">${esc(inr(pastDue))}</span>
+              <span class="tabular-nums" style="color:${pastDue < 0 ? 'var(--green-ink)' : 'var(--destructive)'};">${esc(inr(pastDue))}</span>
             </div>
             <div class="table-scroll">
               <table class="ledger-table">
@@ -2699,9 +2748,11 @@ function renderBillDetailPage(main) {
 
   const total = Number(bill.totalPayable || 0);
   const paid = Number(bill.amountPaid || 0);
-  const due = outstanding(total, paid);
   const balance = billBalance(bill, bills);
+  const due = balance.balanceDue;
+  const maxDisc = Math.max(0, due);
   const mk = billMonthKey(bill);
+  const periodLabel = rentPeriodLabel(bill, bk);
   const isFixed = bill.fixedElectricityAmount !== null && bill.fixedElectricityAmount !== undefined;
   const billPayments = payments
     .filter((p) => p.billId === bill.id)
@@ -2728,20 +2779,6 @@ function renderBillDetailPage(main) {
         </div>
         ${statusBadgeHtml(paymentStatus(total, paid))}
       </div>
-      <div class="bill-hero-grid">
-        <div>
-          <div class="bill-hero-label">Total</div>
-          <div class="bill-hero-val">${esc(inr(balance.totalPayable))}</div>
-        </div>
-        <div>
-          <div class="bill-hero-label">Paid</div>
-          <div class="bill-hero-val">${esc(inr(paid))}</div>
-        </div>
-        <div>
-          <div class="bill-hero-label">Due</div>
-          <div class="bill-hero-val is-due">${esc(inr(balance.balanceDue))}</div>
-        </div>
-      </div>
     </div>
 
     <div class="card card-pad" style="margin-top:16px;">
@@ -2749,12 +2786,15 @@ function renderBillDetailPage(main) {
         <h2 style="margin:0; font-size:16px; font-weight:600;">Bill breakdown</h2>
         <div style="display:flex; gap:4px;">
           <button type="button" id="bd-edit-btn" class="btn btn-outline btn-sm">${ICONS.edit} Edit</button>
-          <button type="button" id="bd-del-btn" class="btn-icon-ghost" aria-label="Delete bill">${ICONS.trash}</button>
+          ${billPayments.length === 0 ? `<button type="button" id="bd-del-btn" class="btn-icon-ghost" aria-label="Delete bill">${ICONS.trash}</button>` : ''}
         </div>
       </div>
 
       <dl class="stack-sm" style="margin:0;">
-        <div class="dl-row"><dt>Monthly room rent</dt><dd>${esc(inr(bill.rentAmount))}</dd></div>
+        <div class="dl-row">
+          <dt>Monthly room rent${periodLabel ? `<span style="display:block; font-size:12px; color:var(--muted-foreground);">${esc(periodLabel)}</span>` : ''}</dt>
+          <dd>${esc(inr(bill.rentAmount))}</dd>
+        </div>
         ${isFixed
           ? `<div class="dl-row"><dt>Fixed light bill</dt><dd>${esc(inr(bill.fixedElectricityAmount))}</dd></div>`
           : `
@@ -2768,29 +2808,35 @@ function renderBillDetailPage(main) {
         ${Number(bill.meterCharge) > 0 ? `<div class="dl-row"><dt>Monthly meter fee</dt><dd>${esc(inr(bill.meterCharge))}</dd></div>` : ''}
         ${Number(bill.discount) > 0 ? `<div class="dl-row"><dt>Discount</dt><dd>− ${esc(inr(bill.discount))}</dd></div>` : ''}
         <div class="dl-row"><dt>This month’s charges</dt><dd>${esc(inr(total))}</dd></div>
-        ${balance.previousDue > 0 ? `<div class="dl-row"><dt>Previous unpaid dues</dt><dd>${esc(inr(balance.previousDue))}</dd></div>` : ''}
+        ${Math.abs(balance.previousDue) > 0.005 ? `<div class="dl-row"><dt>${balance.previousDue < 0 ? 'Previous credit' : 'Previous unpaid dues'}</dt><dd style="color:${balance.previousDue < 0 ? 'var(--green-ink)' : 'var(--destructive)'};">${esc(inr(balance.previousDue))}</dd></div>` : ''}
         <div style="display:flex; justify-content:space-between; border-top:1px solid var(--border); padding-top:8px; margin-top:4px; font-size:16px; font-weight:600;">
           <span>Total payable</span>
-          <span>${esc(inr(balance.totalPayable))}</span>
+          <span class="tabular-nums" style="color:${balance.totalPayable < 0 ? 'var(--green-ink)' : 'inherit'};">${esc(inr(balance.totalPayable))}</span>
         </div>
-        ${paid > 0 ? `<div class="dl-row"><dt>Balance due</dt><dd>${esc(inr(balance.balanceDue))}</dd></div>` : ''}
+        ${(paid > 0 || balance.balanceDue < 0) ? `<div class="dl-row"><dt>Balance due</dt><dd class="tabular-nums" style="color:${balance.balanceDue < 0 ? 'var(--green-ink)' : (balance.balanceDue > 0 ? 'var(--destructive)' : 'inherit')}; font-weight:600;">${esc(inr(balance.balanceDue))}</dd></div>` : ''}
       </dl>
     </div>
 
     <form id="record-payment-form" class="card card-pad no-print stack-md" style="margin-top:16px;">
-      <h2 style="margin:0; font-size:16px; font-weight:600;">Record payment · ${esc(monthLabel(mk))}</h2>
+      <div style="display:flex; align-items:baseline; justify-content:space-between; gap:8px;">
+        <h2 style="margin:0; font-size:16px; font-weight:600;">Record payment · ${esc(monthLabel(mk))}</h2>
+      </div>
+      <div style="display:flex; align-items:center; justify-content:space-between; font-size:14px;">
+        <span style="color:var(--muted-foreground);">Total due</span>
+        <span class="tabular-nums" style="font-size:20px; font-weight:700; color:${due < 0 ? 'var(--green-ink)' : (due > 0 ? 'var(--destructive)' : 'var(--foreground)')};">${esc(inr(due))}</span>
+      </div>
       <div class="form-grid-2">
         <label class="field">
           <span class="field-label">Amount received ₹</span>
-          <input class="input" id="rp-amount" type="number" min="0.01" step="0.01" required placeholder="${esc(String(due))}">
+          <input class="input" id="rp-amount" type="number" min="0.01" step="0.01" required placeholder="${esc(String(Math.max(0, due)))}">
         </label>
         <label class="field">
           <span class="field-label">Discount ₹</span>
-          <input class="input" id="rp-discount" type="number" min="0" max="${esc(String(due))}" step="0.01" placeholder="0">
+          <input class="input" id="rp-discount" type="number" min="0" max="${esc(String(maxDisc))}" step="0.01" placeholder="0">
         </label>
         <label class="field">
           <span class="field-label">Date</span>
-          <input class="input" id="rp-date" type="date" required value="${esc(todayISO())}">
+          <input class="input" id="rp-date" type="date" max="${esc(todayISO())}" required value="${esc(todayISO())}">
         </label>
         <label class="field">
           <span class="field-label">Mode</span>
@@ -2805,7 +2851,7 @@ function renderBillDetailPage(main) {
       </div>
       <div id="rp-after-discount-row" class="hidden" style="display:flex; justify-content:space-between; font-size:13.5px;">
         <span style="color:var(--muted-foreground);">Due after discount</span>
-        <span id="rp-after-discount-val" style="font-weight:600;"></span>
+        <span id="rp-after-discount-val" class="tabular-nums" style="font-weight:600;"></span>
       </div>
       <div style="display:flex; flex-wrap:wrap; gap:8px;">
         <button type="submit" class="btn btn-primary" style="flex:1;">Save payment</button>
@@ -2815,13 +2861,16 @@ function renderBillDetailPage(main) {
 
     ${balance.priorBills.length > 0 ? `
       <section class="stack-sm" style="margin-top:16px;">
-        <h2 style="margin:0; font-size:16px; font-weight:600;">Previous unpaid bills</h2>
-        ${balance.priorBills.map((prior) => `
-          <button type="button" class="btn btn-outline btn-full" style="justify-content:space-between;" data-open-prior="${esc(prior.id)}">
-            <span>${esc(monthLabel(billMonthKey(prior)))}</span>
-            <span>${esc(inr(outstanding(prior.totalPayable, prior.amountPaid)))}</span>
-          </button>
-        `).join('')}
+        <h2 style="margin:0; font-size:16px; font-weight:600;">Previous bills</h2>
+        ${balance.priorBills.map((prior) => {
+          const pDue = outstanding(prior.totalPayable, prior.amountPaid);
+          return `
+            <button type="button" class="btn btn-outline btn-full" style="justify-content:space-between;" data-open-prior="${esc(prior.id)}">
+              <span>${esc(monthLabel(billMonthKey(prior)))}</span>
+              <span class="tabular-nums" style="color:${pDue < 0 ? 'var(--green-ink)' : 'var(--destructive)'};">${esc(inr(pDue))}</span>
+            </button>
+          `;
+        }).join('')}
       </section>
     ` : ''}
 
@@ -2838,7 +2887,6 @@ function renderBillDetailPage(main) {
               <div style="display:flex; gap:6px;">
                 <button type="button" class="btn-icon" data-dl-pay="${esc(p.id)}" aria-label="Download receipt">${ICONS.download}</button>
                 ${isPrimaryBilling(bk) ? `<button type="button" class="btn-icon" data-share-pay="${esc(p.id)}" aria-label="Share receipt">${ICONS.share}</button>` : ''}
-                <button type="button" class="btn-icon-ghost" data-del-pay="${esc(p.id)}" aria-label="Delete payment">${ICONS.trash}</button>
               </div>
             </div>
           `).join('')}
@@ -2884,10 +2932,11 @@ function renderBillDetailPage(main) {
     if (disc > 0 && afterRow && afterVal) {
       afterRow.classList.remove('hidden');
       afterVal.textContent = inr(adj);
+      afterVal.style.color = adj < 0 ? 'var(--green-ink)' : '';
     } else if (afterRow) {
       afterRow.classList.add('hidden');
     }
-    if (amtInput) amtInput.placeholder = String(adj);
+    if (amtInput) amtInput.placeholder = String(Math.max(0, adj));
     if (fullBtn) fullBtn.textContent = `Full ${inr(adj)}`;
   };
   discInput?.addEventListener('input', syncDiscountUI);
@@ -2904,75 +2953,89 @@ function renderBillDetailPage(main) {
     const method = document.getElementById('rp-mode')?.value || 'Cash';
     const note = document.getElementById('rp-note')?.value?.trim() || '';
 
+    if (paidOn > todayISO()) {
+      showToast('Payment date cannot be in the future', 'error');
+      return;
+    }
     if (!Number.isFinite(received) || received <= 0) {
       showToast('Enter a valid amount', 'error');
       return;
     }
-    if (!Number.isFinite(disc) || disc < 0 || disc > due) {
-      showToast('Discount must be between zero and the bill due', 'error');
+    if (!Number.isFinite(disc) || disc < 0 || disc > Math.max(0, due)) {
+      showToast('Discount must be between zero and the total due', 'error');
       return;
     }
 
-    const adjDue = outstanding(due, disc);
     const applyPayment = async () => {
-      const now = Date.now();
-      const newDiscount = round2(Number(bill.discount || 0) + disc);
-      const calc = calcBill({
-        rent: bill.rentAmount,
-        prevReading: bill.prevMeter,
-        currReading: bill.currMeter,
-        unitRate: bill.ratePerUnit,
-        maintenance: bill.maintenanceCharge,
-        meterCharge: bill.meterCharge,
-        discount: newDiscount,
-        ...(isFixed ? { fixedElectricity: bill.fixedElectricityAmount } : {})
-      });
-      const newPaid = round2(Number(bill.amountPaid || 0) + received);
-      const newDue = outstanding(calc.total, newPaid);
-      const rNo = nextNumericReceiptNo(state.dataset);
+      try {
+        if (balance.previousDue > 0) {
+          recordStayPaymentLocal(state.dataset, {
+            bookingId: bill.bookingId,
+            amount: received,
+            discount: disc,
+            paidOn,
+            method,
+            note,
+            actor: activeActor()
+          });
+          showToast('Payment recorded against the total due');
+          render();
+          await persistAndSync();
+          return;
+        }
 
-      bill.discount = newDiscount;
-      bill.totalPayable = calc.total;
-      bill.amountPaid = newPaid;
-      bill.balanceDue = newDue;
-      bill.status = paymentStatus(calc.total, newPaid);
-      bill.updatedBy = activeActor();
-      bill.updatedAt = now;
+        const now = Date.now();
+        const newDiscount = round2(Number(bill.discount || 0) + disc);
+        const calc = calcBill({
+          rent: bill.rentAmount,
+          prevReading: bill.prevMeter,
+          currReading: bill.currMeter,
+          unitRate: bill.ratePerUnit,
+          maintenance: bill.maintenanceCharge,
+          meterCharge: bill.meterCharge,
+          discount: newDiscount,
+          ...(isFixed ? { fixedElectricity: bill.fixedElectricityAmount } : {})
+        });
+        const newPaid = round2(Number(bill.amountPaid || 0) + received);
+        const newDue = outstanding(calc.total, newPaid);
+        const rNo = nextNumericReceiptNo(state.dataset);
 
-      state.dataset.payments.unshift({
-        id: genId('pay'),
-        receiptNo: rNo,
-        billId: bill.id,
-        buildingId: bill.buildingId,
-        roomId: bill.roomId,
-        tenantId: bill.tenantId,
-        amountReceived: received,
-        paymentDate: paidOn,
-        paymentMethod: method,
-        notes: note,
-        recordedBy: activeActor(),
-        balanceAfterPayment: newDue,
-        totalPaidAfterPayment: newPaid,
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: ''
-      });
+        bill.discount = newDiscount;
+        bill.totalPayable = calc.total;
+        bill.amountPaid = newPaid;
+        bill.balanceDue = newDue;
+        bill.status = paymentStatus(calc.total, newPaid);
+        bill.updatedBy = activeActor();
+        bill.updatedAt = now;
 
-      showToast(`Payment recorded · Receipt #${rNo}`);
-      render();
-      await persistAndSync();
+        state.dataset.payments.unshift({
+          id: genId('pay'),
+          receiptNo: rNo,
+          billId: bill.id,
+          buildingId: bill.buildingId,
+          roomId: bill.roomId,
+          tenantId: bill.tenantId,
+          amountReceived: received,
+          paymentDate: paidOn,
+          paymentMethod: method,
+          notes: note,
+          recordedBy: activeActor(),
+          balanceAfterPayment: newDue,
+          totalPaidAfterPayment: newPaid,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: ''
+        });
+
+        showToast(`Payment recorded · Receipt #${rNo}`);
+        render();
+        await persistAndSync();
+      } catch (err) {
+        showToast(err?.message || 'Payment could not be saved', 'error');
+      }
     };
 
-    if (received > adjDue + 0.001) {
-      openConfirm({
-        title: 'Overpayment confirmation',
-        message: `Amount is more than the due ${inr(adjDue)}. Record anyway?`,
-        confirmText: 'Record anyway',
-        onConfirm: applyPayment
-      });
-    } else {
-      await applyPayment();
-    }
+    await applyPayment();
   });
 
   main.querySelectorAll('[data-open-prior]').forEach((btn) => {
@@ -2996,31 +3059,6 @@ function renderBillDetailPage(main) {
       if (!p) return;
       const res = await shareReceiptFileOrText(p, bill, bldg, rm, cust, state.dataset.settings, cumMap.get(p.id) ?? paid);
       if (res === 'copied') showToast('Receipt text copied!', 'info');
-    });
-  });
-
-  main.querySelectorAll('[data-del-pay]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const p = billPayments.find((x) => x.id === btn.dataset.delPay);
-      if (!p) return;
-      openConfirm({
-        title: `Delete receipt #${p.receiptNo}?`,
-        message: 'Deleting this payment adds the received amount back to the bill balance.',
-        confirmText: 'Delete',
-        danger: true,
-        onConfirm: async () => {
-          const now = Date.now();
-          p.deletedAt = now;
-          p.updatedAt = now;
-          bill.amountPaid = Math.max(0, round2(Number(bill.amountPaid || 0) - Number(p.amountReceived || 0)));
-          bill.balanceDue = outstanding(bill.totalPayable, bill.amountPaid);
-          bill.status = paymentStatus(bill.totalPayable, bill.amountPaid);
-          bill.updatedAt = now;
-          showToast('Payment deleted');
-          render();
-          await persistAndSync();
-        }
-      });
     });
   });
 }

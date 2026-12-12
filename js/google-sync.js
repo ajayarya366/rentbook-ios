@@ -33,7 +33,7 @@ export const SHEET_SCHEMAS = {
   Rooms: ['id', 'buildingId', 'roomNumber', 'rent', 'advanceDeposit', 'electricityRate', 'meterCharge', 'type', 'capacity', 'status', 'lastMeterReading', 'createdAt', 'updatedAt', 'deletedAt'],
   Tenants: ['id', 'buildingId', 'fullName', 'contactNumber', 'job', 'aadhaarNumber', 'photo1', 'photo2', 'aadhaarImg1', 'aadhaarImg2', 'aadhaarBack1', 'aadhaarBack2', 'createdBy', 'createdAt', 'updatedAt', 'deletedAt', 'alternatePhone'],
   Bookings: ['id', 'buildingId', 'roomId', 'tenantId', 'startDate', 'advanceDeposit', 'tenantRole', 'electricityMode', 'fixedElectricityAmount', 'prorateFirstMonth', 'refName', 'refContact', 'notes', 'status', 'moveOutDate', 'vacateNotes', 'createdBy', 'vacatedBy', 'createdAt', 'updatedAt', 'deletedAt'],
-  BookingDeposits: ['id', 'bookingId', 'amount', 'paidOn', 'createdAt', 'updatedAt', 'deletedAt'],
+  BookingDeposits: ['id', 'bookingId', 'amount', 'paidOn', 'method', 'createdAt', 'updatedAt', 'deletedAt'],
   MeterReadings: ['id', 'buildingId', 'roomId', 'monthKey', 'readingDate', 'prevReading', 'currReading', 'unitsUsed', 'savedBy', 'createdAt', 'updatedAt', 'deletedAt'],
   Bills: ['id', 'buildingId', 'roomId', 'bookingId', 'tenantId', 'month', 'year', 'rentAmount', 'prevMeter', 'currMeter', 'unitsConsumed', 'ratePerUnit', 'elecCharge', 'fixedElectricityAmount', 'maintenanceCharge', 'meterCharge', 'discount', 'totalPayable', 'amountPaid', 'balanceDue', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'deletedAt', 'finalBillThrough'],
   Payments: ['id', 'receiptNo', 'billId', 'buildingId', 'roomId', 'tenantId', 'amountReceived', 'paymentDate', 'paymentMethod', 'notes', 'recordedBy', 'balanceAfterPayment', 'totalPaidAfterPayment', 'createdAt', 'updatedAt', 'deletedAt'],
@@ -572,7 +572,7 @@ function datasetToSheetMatrices(dataset) {
       bk.createdBy || '', bk.vacatedBy || '', numOrZero(bk.createdAt), numOrZero(bk.updatedAt), bk.deletedAt || ''
     ]),
     BookingDeposits: toRows(ds.bookingDeposits || [], SHEET_SCHEMAS.BookingDeposits, (dp) => [
-      dp.id, dp.bookingId || '', numOrZero(dp.amount), dp.paidOn || '',
+      dp.id, dp.bookingId || '', numOrZero(dp.amount), dp.paidOn || '', dp.method || 'Cash',
       numOrZero(dp.createdAt), numOrZero(dp.updatedAt), dp.deletedAt || ''
     ]),
     MeterReadings: toRows(ds.meterReadings, SHEET_SCHEMAS.MeterReadings, (m) => [
@@ -687,6 +687,7 @@ function sheetMatricesToDataset(valueRanges) {
     ...dp,
     amount: numOrZero(dp.amount),
     paidOn: dp.paidOn || '',
+    method: dp.method || 'Cash',
     createdAt: numOrZero(dp.createdAt),
     updatedAt: numOrZero(dp.updatedAt),
     deletedAt: dp.deletedAt ? numOrZero(dp.deletedAt) : ''

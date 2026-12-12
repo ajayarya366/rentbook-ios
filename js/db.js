@@ -29,8 +29,8 @@ export const ROOM_TYPES = ['Single', 'Double', 'Triple', '1 BHK', '2 BHK', 'Shop
 export const PAYMENT_MODES = ['Cash', 'UPI', 'Bank transfer', 'Cheque'];
 
 export const DEFAULT_USERS = [
-  { id: 'u1', name: 'Owner (User 1)', role: 'Admin', color: '#12326B' },
-  { id: 'u2', name: 'Partner (User 2)', role: 'Co-Owner', color: '#1B438F' },
+  { id: 'u1', name: 'Owner (User 1)', role: 'Admin', color: '#005B57' },
+  { id: 'u2', name: 'Partner (User 2)', role: 'Co-Owner', color: '#2C965D' },
   { id: 'u3', name: 'Manager (User 3)', role: 'Caretaker', color: '#B4690E' }
 ];
 
@@ -171,6 +171,7 @@ export function normalizeDataset(raw) {
       ...dp,
       amount: num(dp.amount),
       paidOn: dp.paidOn || '',
+      method: dp.method || 'Cash',
       createdAt: num(dp.createdAt),
       updatedAt: num(dp.updatedAt),
       deletedAt: dp.deletedAt || ''
@@ -300,15 +301,24 @@ export function nextNumericReceiptNo(dataset) {
   return String(next);
 }
 
+function addMonthsISO(isoDate, monthsToAdd) {
+  const parts = String(isoDate || '').slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) return '9999-12-31';
+  const [y, m, d] = parts;
+  const totalZeroMonths = (m - 1) + monthsToAdd;
+  const targetYear = y + Math.floor(totalZeroMonths / 12);
+  const targetMonth = ((totalZeroMonths % 12) + 12) % 12;
+  const maxDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(d, maxDay);
+  return `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+}
+
 /**
- * Generates due current-month bills for active primary bookings with fixed electricity.
- * Matches Lovable `supabase.rpc("generate_due_bills")`.
+ * Generates due monthly bills for active primary bookings with fixed electricity.
+ * Matches Lovable `supabase.rpc("generate_due_bills")` (0019): creates bill for month `n-1` once `start_date + n months <= today`.
  */
 export function generateDueBillsLocal(dataset, actor = 'Owner (User 1)') {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = d.getMonth();
-  const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const todayIso = new Date().toISOString().slice(0, 10);
   const now = Date.now();
   let changed = false;
 
@@ -317,60 +327,71 @@ export function generateDueBillsLocal(dataset, actor = 'Owner (User 1)') {
   );
 
   for (const bk of activePrimary) {
-    if (bk.startDate && bk.startDate.slice(0, 7) > monthKey) continue;
-    const exists = dataset.bills.some(
-      (bl) => !bl.deletedAt && bl.bookingId === bk.id && bl.month === month && bl.year === year
-    );
-    if (exists) continue;
-
+    if (!bk.startDate) continue;
     const room = dataset.rooms.find((r) => r.id === bk.roomId && !r.deletedAt);
     const bld = dataset.buildings.find((b) => b.id === bk.buildingId && !b.deletedAt);
     if (!room) continue;
 
-    const rent = bookingRent(room.rent, bk, monthKey);
-    const fixedAmt = bookingElectricity(bk.fixedElectricityAmount, bk, monthKey);
-    const maint = Number(bld?.defaultMaintenance || 0);
-    const calc = calcBill({
-      rent,
-      prevReading: 0,
-      currReading: 1,
-      unitRate: fixedAmt,
-      maintenance: maint,
-      fixedElectricity: fixedAmt,
-      meterCharge: 0,
-      discount: 0
-    });
+    for (let n = 1; n <= 120; n += 1) {
+      const dueTriggerDate = addMonthsISO(bk.startDate, n);
+      if (dueTriggerDate > todayIso) break;
 
-    dataset.bills.unshift({
-      id: genId('bil'),
-      buildingId: bk.buildingId,
-      roomId: bk.roomId,
-      bookingId: bk.id,
-      tenantId: bk.tenantId,
-      month,
-      year,
-      rentAmount: rent,
-      prevMeter: 0,
-      currMeter: 1,
-      unitsConsumed: 0,
-      ratePerUnit: fixedAmt,
-      elecCharge: calc.electricity,
-      fixedElectricityAmount: fixedAmt,
-      maintenanceCharge: maint,
-      meterCharge: 0,
-      discount: 0,
-      totalPayable: calc.total,
-      amountPaid: 0,
-      balanceDue: calc.total,
-      status: 'Unpaid',
-      finalBillThrough: '',
-      createdBy: actor,
-      updatedBy: actor,
-      createdAt: now,
-      updatedAt: now,
-      deletedAt: ''
-    });
-    changed = true;
+      const billDateStr = addMonthsISO(bk.startDate, n - 1);
+      const monthKey = billDateStr.slice(0, 7);
+      const year = Number(monthKey.slice(0, 4));
+      const month = Number(monthKey.slice(5, 7)) - 1;
+      if (!Number.isFinite(year) || !Number.isFinite(month)) continue;
+
+      const exists = dataset.bills.some(
+        (bl) => !bl.deletedAt && bl.roomId === bk.roomId && bl.month === month && bl.year === year
+      );
+      if (exists) continue;
+
+      const rent = bookingRent(room.rent, bk, monthKey);
+      const fixedAmt = bookingElectricity(bk.fixedElectricityAmount, bk, monthKey);
+      const maint = Number(bld?.defaultMaintenance || 0);
+      const calc = calcBill({
+        rent,
+        prevReading: 0,
+        currReading: 1,
+        unitRate: fixedAmt,
+        maintenance: maint,
+        fixedElectricity: fixedAmt,
+        meterCharge: 0,
+        discount: 0
+      });
+
+      dataset.bills.unshift({
+        id: genId('bil'),
+        buildingId: bk.buildingId,
+        roomId: bk.roomId,
+        bookingId: bk.id,
+        tenantId: bk.tenantId,
+        month,
+        year,
+        rentAmount: rent,
+        prevMeter: 0,
+        currMeter: 1,
+        unitsConsumed: 0,
+        ratePerUnit: fixedAmt,
+        elecCharge: calc.electricity,
+        fixedElectricityAmount: fixedAmt,
+        maintenanceCharge: maint,
+        meterCharge: 0,
+        discount: 0,
+        totalPayable: calc.total,
+        amountPaid: 0,
+        balanceDue: calc.total,
+        status: 'Unpaid',
+        finalBillThrough: '',
+        createdBy: actor,
+        updatedBy: actor,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: ''
+      });
+      changed = true;
+    }
   }
   return changed;
 }
@@ -393,8 +414,8 @@ export function syncRoomChargesToOpenBills(dataset, roomId, actor = 'Owner (User
     if (bl.deletedAt || bl.roomId !== roomId || bl.finalBillThrough) continue;
     const bk = activeBkMap.get(bl.bookingId);
     if (!bk) continue;
-    // Preserve fully paid bills
-    if (Number(bl.amountPaid || 0) >= Number(bl.totalPayable || 0) && Number(bl.totalPayable || 0) > 0) {
+    // Preserve fully paid or overpaid bills
+    if (Number(bl.amountPaid || 0) >= Number(bl.totalPayable || 0) - 0.005 && Number(bl.totalPayable || 0) > 0) {
       continue;
     }
 
@@ -437,65 +458,73 @@ export function recordStayPaymentLocal(dataset, { bookingId, amount, discount = 
   const disc = round2(Number(discount || 0));
   if (!Number.isFinite(amt) || amt <= 0) throw new Error('Enter a valid amount');
   if (!Number.isFinite(disc) || disc < 0) throw new Error('Enter a valid discount');
+  const todayStr = new Date().toISOString().slice(0, 10);
+  if (paidOn && String(paidOn).slice(0, 10) > todayStr) {
+    throw new Error('Payment date cannot be in the future');
+  }
   const stay = dataset.bookings.find((b) => !b.deletedAt && b.id === bookingId);
   if (!stay) throw new Error('Stay not found or unavailable');
 
-  const stayBills = dataset.bills
-    .filter((bl) => !bl.deletedAt && bl.bookingId === bookingId && outstanding(bl.totalPayable, bl.amountPaid) > 0)
+  const allStayBills = dataset.bills
+    .filter((bl) => !bl.deletedAt && bl.bookingId === bookingId)
     .sort((a, b) => billMonthKey(a).localeCompare(billMonthKey(b)) || Number(a.createdAt || 0) - Number(b.createdAt || 0));
+  if (allStayBills.length === 0) throw new Error('No bills found for this stay');
 
-  const totalDue = round2(stayBills.reduce((s, b) => s + outstanding(b.totalPayable, b.amountPaid), 0));
-  if (totalDue <= 0) throw new Error('This stay has no outstanding dues');
-  if (disc > totalDue) throw new Error('Discount cannot exceed the total due');
+  const stayBills = allStayBills.filter((bl) => outstanding(bl.totalPayable, bl.amountPaid) > 0);
+  const netDue = round2(allStayBills.reduce((s, b) => s + outstanding(b.totalPayable, b.amountPaid), 0));
+  const posDue = round2(stayBills.reduce((s, b) => s + outstanding(b.totalPayable, b.amountPaid), 0));
+  if (disc > Math.max(0, netDue)) throw new Error('Discount cannot exceed the total due');
 
   let remainingDiscount = disc;
   let remainingAmount = amt;
-  let lastBill = null;
+  let lastBill = stayBills[stayBills.length - 1] || allStayBills[allStayBills.length - 1];
   let receipts = 0;
   const now = Date.now();
 
-  for (const bill of stayBills) {
-    let due = outstanding(bill.totalPayable, bill.amountPaid);
-    if (remainingDiscount > 0 && due > 0) {
-      const partDisc = round2(Math.min(remainingDiscount, due));
-      bill.discount = round2(Number(bill.discount || 0) + partDisc);
-      bill.totalPayable = Math.max(0, round2(Number(bill.totalPayable || 0) - partDisc));
-      bill.balanceDue = outstanding(bill.totalPayable, bill.amountPaid);
-      bill.status = paymentStatus(bill.totalPayable, bill.amountPaid);
-      bill.updatedBy = actor;
-      bill.updatedAt = now;
-      remainingDiscount = round2(remainingDiscount - partDisc);
-      due = outstanding(bill.totalPayable, bill.amountPaid);
+  if (posDue > 0) {
+    for (const bill of stayBills) {
+      let due = outstanding(bill.totalPayable, bill.amountPaid);
+      if (remainingDiscount > 0 && due > 0) {
+        const partDisc = round2(Math.min(remainingDiscount, due));
+        bill.discount = round2(Number(bill.discount || 0) + partDisc);
+        bill.totalPayable = Math.max(0, round2(Number(bill.totalPayable || 0) - partDisc));
+        bill.balanceDue = outstanding(bill.totalPayable, bill.amountPaid);
+        bill.status = paymentStatus(bill.totalPayable, bill.amountPaid);
+        bill.updatedBy = actor;
+        bill.updatedAt = now;
+        remainingDiscount = round2(remainingDiscount - partDisc);
+        due = outstanding(bill.totalPayable, bill.amountPaid);
+      }
+      if (remainingAmount > 0 && due > 0) {
+        const isLastPositive = bill.id === stayBills[stayBills.length - 1].id && stayBills[stayBills.length - 1].id === lastBill.id;
+        const partAmt = isLastPositive && remainingAmount >= due ? remainingAmount : round2(Math.min(remainingAmount, due));
+        bill.amountPaid = round2(Number(bill.amountPaid || 0) + partAmt);
+        bill.balanceDue = outstanding(bill.totalPayable, bill.amountPaid);
+        bill.status = paymentStatus(bill.totalPayable, bill.amountPaid);
+        bill.updatedBy = actor;
+        bill.updatedAt = now;
+        dataset.payments.unshift({
+          id: genId('pay'),
+          receiptNo: nextNumericReceiptNo(dataset),
+          billId: bill.id,
+          buildingId: bill.buildingId,
+          roomId: bill.roomId,
+          tenantId: bill.tenantId,
+          amountReceived: partAmt,
+          paymentDate: paidOn,
+          paymentMethod: method || 'Cash',
+          notes: note || '',
+          recordedBy: actor,
+          balanceAfterPayment: bill.balanceDue,
+          totalPaidAfterPayment: bill.amountPaid,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: ''
+        });
+        remainingAmount = round2(remainingAmount - partAmt);
+        receipts += 1;
+      }
     }
-    if (remainingAmount > 0 && due > 0) {
-      const partAmt = round2(Math.min(remainingAmount, due));
-      bill.amountPaid = round2(Number(bill.amountPaid || 0) + partAmt);
-      bill.balanceDue = outstanding(bill.totalPayable, bill.amountPaid);
-      bill.status = paymentStatus(bill.totalPayable, bill.amountPaid);
-      bill.updatedBy = actor;
-      bill.updatedAt = now;
-      dataset.payments.unshift({
-        id: genId('pay'),
-        receiptNo: nextNumericReceiptNo(dataset),
-        billId: bill.id,
-        buildingId: bill.buildingId,
-        roomId: bill.roomId,
-        tenantId: bill.tenantId,
-        amountReceived: partAmt,
-        paymentDate: paidOn,
-        paymentMethod: method || 'Cash',
-        notes: note || '',
-        recordedBy: actor,
-        balanceAfterPayment: bill.balanceDue,
-        totalPaidAfterPayment: bill.amountPaid,
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: ''
-      });
-      remainingAmount = round2(remainingAmount - partAmt);
-      receipts += 1;
-    }
-    lastBill = bill;
   }
 
   if (remainingAmount > 0 && lastBill) {
